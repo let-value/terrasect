@@ -50,3 +50,6 @@ index.scip
 index.db
 index.db-shm
 index.db-wal
+.scip-nav/
+.crux/
+.glean-cache/

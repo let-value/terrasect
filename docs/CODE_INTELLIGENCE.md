@@ -9,6 +9,8 @@ alone can fill.
 | Semantic index | Where is X defined; which files reference it | [SCIP](https://scip-code.org): `scip-java` indexer (Docker Compose) + `scip` CLI (host) |
 | Quality analysis | What's wrong; what to refactor; CI gate | [detekt](https://detekt.dev) via the Gradle plugin, baseline-ratcheted |
 | Structural query/rewrite | Find/rewrite code by AST shape | *deferred* — `ast-grep` is installed on dev machines but not integrated |
+| Agent navigation & scoped impact | What does this edit touch? refs, callers, dead exports, ranked impact | Crux MCP tools over the same index (`tools/crux/ask.sh`) |
+| Code-facts DB & graph UI | Entity-level Angle queries; browsable architecture graph | Glean via the `glean` compose service |
 
 A SCIP index is navigation, not judgment: it never says a method is too complex.
 detekt is judgment without resolution: it can't answer "who calls this". Use
@@ -144,15 +146,76 @@ defined in B". Output is evidence-backed guidance, not verdicts: the greedy
 FAS gives a feasible cut set, not a proven minimum, and cluster ties can
 shift boundaries.
 
+### Agent navigation: Crux
+
+Crux is a single Rust binary speaking MCP over the same `index.scip`,
+returning compact, token-budgeted navigation answers — the in-session layer
+for agents. Install once, then query through `ask.sh` (which syncs
+`.scip-nav/index.scip`, injects `project_root`, and runs the server with
+`--profile full`):
+
+```sh
+tools/crux/install.sh                        # pinned v0.12.0, SHA256SUMS-verified
+tools/crux/ask.sh scip_map '{"names":["Traverser"]}'
+tools/crux/ask.sh scip_callers '{"name":"floodBounds","depth":2}'
+tools/crux/ask.sh scip_dead '{"path_prefix":"common/","limit":30}'
+tools/crux/ask.sh scip_architecture '{"scope":"common/src/main/kotlin/terrasect/definition","direction":"incoming"}'
+```
+
+For humans: `crux architecture . --index index.scip --output .crux/architecture`
+writes an interactive `graph.html`, `GRAPH_REPORT.md`, and the complete
+`graph.json` (298 modules / 738 dependency edges on this repo).
+
+Verified caveats:
+- `scip_dead` lists mixins as dead — they are referenced through annotation
+  strings and resources, invisible to SCIP; cross-check against
+  `insights.py dead`, which filters those classes. Always pass `path_prefix`
+  (`common/`) to skip buildSrc generated-source noise.
+- Package/boundary grouping degenerates on Kotlin (scip-java emits no
+  maven-style package ids) — boundary enforcement stays with detekt/shape.py.
+- The report's coverage section quantifies excluded references (unknown /
+  ambiguous / malformed); read it before treating absent evidence as absent
+  usage.
+- Its cycle view (symbol-level granularity) can find more SCCs than
+  `shape.py` (type-level): Crux finds them, shape.py prescribes cuts.
+
+### Code-facts DB: Glean
+
+Glean (Meta) stores SCIP-derived facts in a queryable database with the Angle
+query language and a Hyperlink web UI. Onboarded as a compose service on the
+frozen 2024-06 demo image:
+
+```sh
+tools/glean/install.sh        # build scip_to_glean from a pinned commit (once)
+tools/glean/refresh.sh        # index.scip -> convert -> schema-filter -> .glean-cache/
+docker compose up -d glean    # loads the DB when stale; UI at http://localhost:8888
+```
+
+Query the running instance:
+
+```sh
+docker compose exec glean glean --service localhost:12345 stats --db terrasect/0 --per-predicate
+docker compose exec glean glean --service localhost:12345 query --db terrasect/0 --limit 5 \
+  'scip.SymbolName { symbol = S, name = "Traverser" }; scip.Reference { symbol = S }'
+```
+
+Verified caveats: the image predates the current converter output, so
+`refresh.sh` filters facts to the image schema (dropping `IsImplementation` /
+`EnclosingSymbol` / `SymbolSignature` — ~17% of facts); the image is
+amd64-only (emulated); the DB lives in the `glean-db` named volume and
+reloads whenever `.glean-cache/facts2.json` changes; Hyperlink's `--repo`
+takes the bare name (`terrasect`, no `/0`).
+
 ### Third-party consumers (evaluated 2026-12)
 
 - **dora** (`butttons/dora`) — **NO-GO**: frozen at v2.0.0 (2026-03, GitHub
   and npm alike); its parser requires pre-`TypedRange` occurrence ranges and
   cannot read scip-java 0.14.x output; its tree-sitter layer ships no Kotlin
   grammar. Re-evaluate only if maintenance resumes with TypedRange support.
-- **Glean** (`facebookincubator/Glean`, Meta) — **POC-verified 2026-12, not
-  adopted**: local code-facts DB + Angle query language + Hyperlink web UI,
-  consuming SCIP via `scip_to_glean`. Proven end-to-end on this repo's index:
+- **Glean** (`facebookincubator/Glean`, Meta) — **adopted 2026-12** as the
+  code-facts DB layer (compose service `glean`; see above): local code-facts
+  DB + Angle query language + Hyperlink web UI, consuming SCIP via
+  `scip_to_glean`. Proven end-to-end on this repo's index:
   317K facts → 262K after schema filtering → DB with 61,956 `scip.Reference`,
   10,581 `scip.Definition` (+ derived `*Location` facts), 5,915 KDoc facts;
   live Angle joins resolve references to exact file:line:col, and Kotlin/Java
@@ -173,8 +236,9 @@ shift boundaries.
   last push 2026-03) but a design reference for an enforcement gate: coupling
   growth, new cycles, stale index, public-API growth, and boundary violations
   checked against SCIP diffs.
-- **Crux** (`pedr0v/crux`) — **trial candidate**: Rust MCP server reading
-  `index.scip` directly (9★, last push 2026-10); agent navigation layer.
+- **Crux** (`pedr0v/crux`) — **adopted 2026-12** as the agent navigation
+  layer (see above): Rust MCP server reading `index.scip` directly (9★, last
+  push 2026-10).
 - **rewrite-kotlin** (`openrewrite/rewrite-kotlin`) — dormant since 2025-03
   (core OpenRewrite is active): the type-aware rewrite layer stays
   agent-executed for Kotlin until that module resumes.
