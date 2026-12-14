@@ -18,6 +18,7 @@ pluginManagement {
     id("net.neoforged.moddev") version "2.0.139"
     id("dev.kikugie.fletching-table") version "0.1.0-alpha.22"
     id("com.diffplug.spotless") version "8.7.0"
+    id("io.gitlab.arturbosch.detekt") version "1.23.8"
   }
 }
 

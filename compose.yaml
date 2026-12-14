@@ -1,0 +1,52 @@
+# Code-intelligence toolbox — details and query recipes: docs/CODE_INTELLIGENCE.md.
+#
+#   docker compose run --rm scip-java    # build index.scip at the repo root
+# then query on the host (tools/scip/install-cli.sh installs the pinned CLI):
+#   scip stats index.scip
+#   scip print --json index.scip > index.json
+#   scip expt-convert index.scip --output index.db && sqlite3 index.db "SELECT ..."
+#
+#   docker compose up -d glean         # Glean facts DB + Hyperlink UI at :8888
+#                                      # (stage facts first: tools/glean/refresh.sh)
+#
+# The scip-java service keeps its Gradle home in a named volume, so the
+# Minecraft/Fabric dependency graph downloads once instead of on every run
+# (the image's documented default otherwise).
+name: terrasect-codeintel
+
+services:
+  scip-java:
+    # Pinned for reproducibility (matches the CLI version in
+    # docs/CODE_INTELLIGENCE.md). Re-verify tags/digests with:
+    #   docker buildx imagetools inspect ghcr.io/scip-code/scip-java:<tag>
+    image: ghcr.io/scip-code/scip-java:0.14.2
+    working_dir: /sources
+    environment:
+      JVM_VERSION: "25" # active toolchain for 26.2.x; the image also carries 17/21
+    volumes:
+      - .:/sources
+      - scip-gradle-home:/root/.gradle
+    command: bash tools/scip/index.sh # image's /bin/sh is dash; the script needs bash
+
+  glean:
+    # Glean demo image — frozen at 2024-06-10 (upstream image pipeline failing
+    # since, so this tag is effectively static). Facts must be filtered to its
+    # older schema (tools/glean/refresh.sh). amd64-only: runs under emulation.
+    # Re-verify: docker buildx imagetools inspect ghcr.io/facebookincubator/glean/demo
+    platform: linux/amd64
+    image: ghcr.io/facebookincubator/glean/demo:latest
+    working_dir: /glean-demo
+    volumes:
+      - .:/sources:ro
+      - .glean-cache:/facts:ro
+      - glean-db:/db
+    ports:
+      - "127.0.0.1:8888:8888"
+      - "127.0.0.1:12345:12345"
+    # The demo image's ENTRYPOINT is the react-demo launcher; without this
+    # override it would swallow our script as its argument and serve the demo DB.
+    entrypoint: [/bin/bash, /sources/tools/glean/serve.sh]
+
+volumes:
+  scip-gradle-home:
+  glean-db:

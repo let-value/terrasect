@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.stonecutter)
   alias(libs.plugins.spotless)
+  alias(libs.plugins.detekt)
 }
 
 stonecutter active "26.2.x"
@@ -94,4 +95,29 @@ spotless {
     leadingTabsToSpaces()
     endWithNewline()
   }
+}
+
+detekt {
+  toolVersion = libs.versions.detekt.get()
+  buildUponDefaultConfig = true
+  config.setFrom(files("config/detekt/detekt.yml"))
+  baseline = file("config/detekt/baseline.xml")
+  parallel = true
+  // First-party Kotlin sources across the Stonecutter trees. The e2e/e2e-compat
+  // entries must stay at the per-sourceset kotlin roots: detekt's
+  // InvalidPackageDeclaration rule infers the source root from each input path.
+  source.setFrom(
+    "common/src/main/kotlin",
+    "common/src/test/kotlin",
+    "fabric/src/main/kotlin",
+    "fabric/src/client/kotlin",
+    "neoforge/src/main/kotlin",
+    "buildSrc/src/main/kotlin",
+    "e2e/src/gametest/kotlin",
+    "e2e/src/gametest-client/kotlin",
+    "e2e/src/gametest-server-old/kotlin",
+    "e2e/src/server/kotlin",
+    "e2e-compat/src/gametest/kotlin",
+    "e2e-compat/src/gametestLatest/kotlin",
+  )
 }

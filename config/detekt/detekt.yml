@@ -1,0 +1,48 @@
+# Terrasect detekt overrides — applied on top of detekt's default config by the
+# Gradle plugin (see the `detekt { buildUponDefaultConfig = true }` block in
+# stonecutter.gradle.kts, which also pins the source directories and baseline).
+#
+# Policy: keep rules that catch real defects or enforce Terrasect's own quality
+# guardrails; deactivate generic style rules that conflict with the documented
+# direct, low-ceremony style (AGENTS.md §"Style guardrails"). Pre-existing
+# findings are frozen in baseline.xml beside this file so the gate ratchets:
+# new violations fail CI, history does not block.
+#
+# Canonical invocation (CI runs the same task, .github/workflows/ci.yml):
+#   ./gradlew detekt          # analyze; fails on findings outside the baseline
+#   ./gradlew detektBaseline  # regenerate the baseline — a team decision, not routine
+#
+# Rule-set notes verified against detekt 1.23.8:
+#   - WildcardImport's allow-list property is `excludeImports` (entries are
+#     matched by substring after stripping leading/trailing `*`); the generic
+#     `excludes` property filters file paths, not imports.
+#   - InvalidPackageDeclaration infers the source root from each --input path,
+#     so e2e/e2e-compat sources must be passed at their per-sourceset kotlin
+#     roots (configured in stonecutter.gradle.kts).
+
+style:
+  MagicNumber:
+    active: false
+    # Worldgen/SDF/gametest code is numeric by nature: coordinates, radii,
+    # noise scales, and tick budgets are intentional literals. Naming them
+    # adds indirection without adding safety.
+  ReturnCount:
+    active: false
+    # Guard clauses and early returns are the repo's documented idiom.
+  WildcardImport:
+    active: true
+    excludeImports:
+      # The established wildcard idioms; anything else (e.g. net.minecraft.*)
+      # stays flagged so new ones can't creep in.
+      - 'terrasect.*'
+      - 'org.junit.jupiter.api.Assertions.*'
+      - 'kotlin.math.*'
+
+naming:
+  MatchingDeclarationName:
+    active: false
+    # sdf/ and friends are deliberate multi-declaration function libraries:
+    # one domain per file, several top-level declarations inside.
+  TopLevelPropertyNaming:
+    active: false
+    # Domain-named lowerCamel tuning constants are the repo convention.
