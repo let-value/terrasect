@@ -124,6 +124,19 @@ insights' seams (e.g. `TerrasectToml*`) are the strongest refactor targets.
   and npm alike); its parser requires pre-`TypedRange` occurrence ranges and
   cannot read scip-java 0.14.x output; its tree-sitter layer ships no Kotlin
   grammar. Re-evaluate only if maintenance resumes with TypedRange support.
+- **Glean** (`facebookincubator/Glean`, Meta) — **POC-verified 2026-12, not
+  adopted**: local code-facts DB + Angle query language + Hyperlink web UI,
+  consuming SCIP via `scip_to_glean`. Proven end-to-end on this repo's index:
+  317K facts → 262K after schema filtering → DB with 61,956 `scip.Reference`,
+  10,581 `scip.Definition` (+ derived `*Location` facts), 5,915 KDoc facts;
+  live Angle joins resolve references to exact file:line:col, and Kotlin/Java
+  are first-class language labels. Caveats: the only public image is the
+  2024-06 amd64 `demo` (upstream image pipeline failing since — all weekly
+  runs red), so facts must be filtered to its older schema (loses
+  `IsImplementation`/`EnclosingSymbol`/`SymbolSignature`); the converter must
+  be built from source (edition-2024 patch); queries run through a local
+  glean-server + Hyperlink UI. Re-evaluate if upstream rebuilds the image or
+  building the current stack becomes tractable.
 - **JohT/code-graph-analysis-pipeline** — viable one-shot deep audit: ingests
   `scip print --json` into Neo4j for 200+ reports, MFAS cycle ranking, and ML
   anomaly detection. Heavy stack; Kotlin path not explicitly documented.
