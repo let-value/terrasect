@@ -1,7 +1,0 @@
-dolt:
-    local-only: false
-    auto-push: true
-export:
-    auto: false
-sync:
-    remote: "git+https://github.com/let-value/terrasect.git"
