@@ -6,7 +6,7 @@ alone can fill.
 
 | Layer | Question | Tool |
 |---|---|---|
-| Semantic index | Where is X defined; which files reference it | [SCIP](https://scip-code.org) via `scip-java` + `scip` CLI |
+| Semantic index | Where is X defined; which files reference it | [SCIP](https://scip-code.org): `scip-java` indexer (Docker Compose) + `scip` CLI (host) |
 | Quality analysis | What's wrong; what to refactor; CI gate | [detekt](https://detekt.dev) via the Gradle plugin, baseline-ratcheted |
 | Structural query/rewrite | Find/rewrite code by AST shape | *deferred* — `ast-grep` is installed on dev machines but not integrated |
 
@@ -18,42 +18,53 @@ both — the index to scope a refactor, detekt to measure it.
 
 ## 1. SCIP semantic index
 
-`tools/scip/index.sh` builds `index.scip` (repo root, git-ignored) for the
-active development version:
+The indexer runs through Docker Compose (root `compose.yaml`); the query CLI
+is a dependency-free static Go binary installed on the host:
 
 ```sh
-tools/scip/index.sh              # defaults to :common:<active>:clean :common:<active>:testClasses
-tools/scip/index.sh <tasks...>   # custom Gradle task list
+docker compose run --rm scip-java     # builds index.scip at the repo root
+tools/scip/install-cli.sh             # installs the pinned `scip` query CLI
 ```
 
-How it works: `scip-java index` injects a Gradle init script that attaches a
-SCIP javac plugin and dumps a source/classpath config after each Kotlin compile
-task; the configs are then indexed in-process with the Kotlin Analysis API. The
-init script hooks `allprojects`, so Stonecutter's version-qualified projects are
-covered — the wrapper scopes the run to `:common:<active>` (active version is
-read from `stonecutter.gradle.kts`) to keep it bounded. Expect a few minutes;
-the `clean` first is required because up-to-date compile tasks emit no index
-shards. `buildSrc` gets indexed as a side effect (including generated DSL
-accessors — filter those out at query time by `relative_path`).
+The `scip-java` service (image pinned to `0.14.2`, JDK 25) runs
+`tools/scip/index.sh`, which scopes the index to the active development
+version — `:common:<active>:clean` + `:common:<active>:testClasses`, with
+`<active>` read from `stonecutter.gradle.kts`. The same script works on a host
+with `scip-java` on PATH. The service keeps its Gradle home in the
+`scip-gradle-home` volume so the Minecraft/Fabric dependency graph downloads
+once instead of on every run (the image's documented default otherwise). The
+first run is slow — cold volume plus clean compile; later runs reuse both.
+
+How indexing works: `scip-java index` injects a Gradle init script that
+attaches a SCIP javac plugin and dumps a source/classpath config after each
+Kotlin compile task; the configs are then indexed in-process with the Kotlin
+Analysis API. The init script hooks `allprojects`, so Stonecutter's
+version-qualified projects are covered — validated: the `scipKotlinConfigs`
+task fires for main and test compiles and all shards aggregate into
+`index.scip`. The `clean` first is required because up-to-date compile tasks
+emit no index shards. `buildSrc` gets indexed as a side effect (including
+generated DSL accessors — filter those out at query time by `relative_path`).
 
 ### Querying
 
-The `scip` CLI (v0.10.0+) reads the index directly:
+The `scip` CLI reads `index.scip` in place — no container needed for queries.
+Upstream publishes no container image for it (verified 2026-12: no ghcr repo
+exists, and Docker Hub `scip*` hits are the unrelated SCIP optimization
+solver), so a query service would mean maintaining a custom image for a static
+binary; the host path is simpler and works offline once installed.
 
 ```sh
-scip stats index.scip        # documents/symbols/occurrences overview
-scip lint index.scip         # index sanity; "no matching SymbolInformation"
-                             # errors for external (Minecraft/Gradle API) symbols
-                             # are expected noise — filter with grep -v
+scip stats index.scip
+scip lint index.scip
+scip print --json index.scip > index.json
+scip expt-convert index.scip --output index.db
+sqlite3 index.db "SELECT ..."
 ```
 
-For SQL over the index, convert to SQLite:
+`scip lint` "no matching SymbolInformation" errors for external
+(Minecraft/Gradle API) symbols are expected noise — filter with `grep -v`.
 
-```sh
-scip expt-convert index.scip --output index.db   # git-ignored
-sqlite3 index.db
-```
-
+For SQL over the index, convert to SQLite first (`index.db`, git-ignored).
 Tables: `documents` (path, text), `global_symbols` (symbol, display_name,
 kind), `chunks` (line ranges + opaque occurrence blobs), `mentions`
 (symbol ↔ chunk). Verified queries:
@@ -78,29 +89,28 @@ column can't separate definitions from references. Treat mentions in documents
 dump (`occurrences[].TypedRange` carries line/character ranges):
 
 ```sh
-scip print --json index.scip | jq -r '
-  .documents[] as $d | $d.occurrences[]?
-  | select(.symbol | contains("cache/RegionsCache#"))
-  | "\($d.relative_path):\(.TypedRange.SingleLineRange.line // .TypedRange.MultiLineRange.startLine // "?")"'
+jq -r '.documents[] as $d | $d.occurrences[]?
+       | select(.symbol | contains("cache/RegionsCache#"))
+       | "\($d.relative_path):\(.TypedRange.SingleLineRange.line // .TypedRange.MultiLineRange.startLine // "?")"' index.json
 ```
 
-The index is a snapshot: rebuild with `tools/scip/index.sh` after large
-refactors or when queries return stale results. It covers the active version's
-sources; other matrix versions share those sources via Stonecutter, so the
-index is representative for navigation.
+The index is a snapshot: rebuild with `docker compose run --rm scip-java`
+after large refactors or when queries return stale results. It covers the
+active version's sources; other matrix versions share those sources via
+Stonecutter, so the index is representative for navigation.
 
-### Installing the SCIP tools (new machine)
+### Version pins & re-verification
 
-```sh
-# scip-java (JVM CLI; uses the repo's own Gradle cache at index time)
-cs bootstrap --assembly -o ~/.local/bin/scip-java \
-  org.scip-code:scip-java:<latest> --main org.scip_code.scip_java.ScipJava
-# latest: https://repo1.maven.org/maven2/org/scip-code/scip-java/
-
-# scip CLI (query side)
-# https://github.com/scip-code/scip/releases — pick the platform tarball,
-# verify its .sha256, install to ~/.local/bin (check it is on PATH)
-```
+- Indexer image: `compose.yaml` pins `ghcr.io/scip-code/scip-java:0.14.2`.
+  Check tags/digests with
+  `docker buildx imagetools inspect ghcr.io/scip-code/scip-java:<tag>`.
+- Query CLI: `tools/scip/install-cli.sh` pins `SCIP_CLI_VERSION=v0.10.0` and
+  verifies the release `.sha256` before installing. Releases:
+  <https://github.com/scip-code/scip/releases>.
+- Host-side alternative (no Docker):
+  `cs bootstrap --assembly -o <bindir> org.scip-code:scip-java:<latest> --main org.scip_code.scip_java.ScipJava`
+  (latest: <https://repo1.maven.org/maven2/org/scip-code/scip-java/>), then
+  run `tools/scip/index.sh` and the `scip` CLI directly.
 
 ---
 

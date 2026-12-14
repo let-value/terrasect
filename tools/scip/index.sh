@@ -8,6 +8,8 @@
 #
 # Requires: JDK 17+, scip-java on PATH or at ~/.local/bin/scip-java, and
 # network access for Minecraft/Fabric dependencies on a cold Gradle cache.
+# Also the command of the root compose.yaml `scip-java` service — inside that
+# container scip-java is on PATH and the repo is mounted at /sources.
 # Output: index.scip at the repo root (git-ignored).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
