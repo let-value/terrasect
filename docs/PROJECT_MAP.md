@@ -23,9 +23,11 @@ terrasect/
 ├── e2e/                           # Fabric gametest tree, separate Stonecutter matrix (see §6)
 ├── e2e-compat/                    # Third-party mod compatibility gametests, kept out of e2e (see §6)
 ├── versions/                      # Stonecutter-generated per-version projects — git-ignored, do not edit directly
+├── config/detekt/                 # detekt rule overrides + frozen findings baseline (quality gate)
+├── tools/scip/                    # SCIP semantic-index wrapper (see docs/CODE_INTELLIGENCE.md)
 ├── settings.gradle.kts            # Stonecutter version matrix + module declarations
 ├── stonecutter.properties.toml    # Per-version dependency coordinates
-├── stonecutter.gradle.kts         # Active dev version selector + Spotless config (no separate root build.gradle.kts)
+├── stonecutter.gradle.kts            # Active dev version selector + Spotless + detekt config (no separate root build.gradle.kts)
 ├── gradle.properties              # Gradle daemon/build flags (not version pins — see stonecutter.properties.toml)
 └── AGENTS.md / CLAUDE.md / GEMINI.md  # Agent instructions (CLAUDE.md → AGENTS.md symlink)
 ```
@@ -237,6 +239,7 @@ isolation makes this especially visible):
 | `./gradlew :common:26.2.x:test -PupdateSnapshots` | Same, regenerating snapshot reference files |
 | `./gradlew spotlessApply` | Apply Google Java Format + ktfmt |
 | `./gradlew spotlessCheck` | Verify formatting (enforced by CI) |
+| `./gradlew detekt` | Kotlin static analysis gate, baseline-ratcheted (enforced by CI; see [`docs/CODE_INTELLIGENCE.md`](CODE_INTELLIGENCE.md)) |
 | `./gradlew :<version>-fabric:runClient` / `runServer` | Launch Fabric dev game for a given version |
 | `./gradlew :<version>-neoforge:runClient` / `runServer` | Launch NeoForge dev game for a given version |
 | `./gradlew :e2e:<version>:runGameTest` / `runClientGameTest` | Run the appropriate e2e gametests for a given version |

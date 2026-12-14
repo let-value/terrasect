@@ -39,6 +39,11 @@ jobs:
           cache-read-only: false
           cache-cleanup: on-success
 
+      # Runs before the Gradle job for fast feedback. The baseline ratchets: pre-existing
+      # findings are frozen in config/detekt/baseline.xml, new violations fail the build.
+      - name: detekt (Kotlin static analysis)
+        run: ./gradlew detekt
+
       - name: Spotless, unit tests, all loader jars
         run: >
           ./gradlew spotlessCheck :buildSrc:test test
