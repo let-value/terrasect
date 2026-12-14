@@ -163,6 +163,24 @@ shift boundaries.
   be built from source (edition-2024 patch); queries run through a local
   glean-server + Hyperlink UI. Re-evaluate if upstream rebuilds the image or
   building the current stack becomes tractable.
+- **scip-query** (`PlunderStruck/scip-query`) — **NO-GO** for this repo:
+  SCIP-native and agent-focused (evidence packets, diff-impact, architecture
+  rules, co-change mining), but Kotlin is a text-parsing fallback tier (no
+  scip-java integration), it builds its own index instead of consuming ours,
+  and it is 7★/npm-only/last-push 2026-10. Its concept catalog is the harvest
+  list for `tools/scip`: diff-impact, policy rules, co-change.
+- **Ariadne** (`simonrueba/ariadne`) — **NO-GO** as a tool (0★, TypeScript,
+  last push 2026-03) but a design reference for an enforcement gate: coupling
+  growth, new cycles, stale index, public-API growth, and boundary violations
+  checked against SCIP diffs.
+- **Crux** (`pedr0v/crux`) — **trial candidate**: Rust MCP server reading
+  `index.scip` directly (9★, last push 2026-10); agent navigation layer.
+- **rewrite-kotlin** (`openrewrite/rewrite-kotlin`) — dormant since 2025-03
+  (core OpenRewrite is active): the type-aware rewrite layer stays
+  agent-executed for Kotlin until that module resumes.
+- Rejected at first screen: ariadne-graph (TS/Python-centric, 2★), codegraph
+  (no license), codeintel (NebulaGraph stack, tree-sitter-primary),
+  repowise/depwire/sem (own indexes, not SCIP consumers).
 - **JohT/code-graph-analysis-pipeline** — viable one-shot deep audit: ingests
   `scip print --json` into Neo4j for 200+ reports, MFAS cycle ranking, and ML
   anomaly detection. Heavy stack; Kotlin path not explicitly documented.
