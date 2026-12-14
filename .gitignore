@@ -48,3 +48,5 @@ pages/dist/
 index.scip
 *.scip
 index.db
+index.db-shm
+index.db-wal

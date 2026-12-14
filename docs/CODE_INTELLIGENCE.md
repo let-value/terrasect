@@ -94,6 +94,42 @@ jq -r '.documents[] as $d | $d.occurrences[]?
        | "\($d.relative_path):\(.TypedRange.SingleLineRange.line // .TypedRange.MultiLineRange.startLine // "?")"' index.json
 ```
 
+### Structural insights
+
+`tools/scip/insights.py` runs four structural analyses over a converted index
+(references = mentions in non-defining documents; scip-java does not populate
+occurrence roles):
+
+```sh
+python3 tools/scip/insights.py all       # hubs + seams + cycles + dead candidates
+python3 tools/scip/insights.py cycles    # mutual file dependencies only
+python3 tools/scip/insights.py dead      # zero-external-reference type candidates
+```
+
+- **hubs** — most-depended-upon files (refactor leverage and blast radius)
+- **seams** — highest fan-out files (where change ripple originates)
+- **cycles** — mutual file dependencies (layering violations; the known root
+  cause is `Strategy.kt` ↔ its five concrete strategies — the factory lives in
+  the interface's file)
+- **dead** — first-party types with zero external references; companions,
+  mixins, test sources, and containers with referenced nested members are
+  filtered — still candidates, not verdicts (reflection stays invisible)
+
+Cross-reference with detekt: files appearing in both detekt's debt list and
+insights' seams (e.g. `TerrasectToml*`) are the strongest refactor targets.
+
+### Third-party consumers (evaluated 2026-12)
+
+- **dora** (`butttons/dora`) — **NO-GO**: frozen at v2.0.0 (2026-03, GitHub
+  and npm alike); its parser requires pre-`TypedRange` occurrence ranges and
+  cannot read scip-java 0.14.x output; its tree-sitter layer ships no Kotlin
+  grammar. Re-evaluate only if maintenance resumes with TypedRange support.
+- **JohT/code-graph-analysis-pipeline** — viable one-shot deep audit: ingests
+  `scip print --json` into Neo4j for 200+ reports, MFAS cycle ranking, and ML
+  anomaly detection. Heavy stack; Kotlin path not explicitly documented.
+- **Sourcegraph** — the full navigation/search platform on SCIP; a 5–6
+  container stack, disproportionate for a single-repo mod.
+
 The index is a snapshot: rebuild with `docker compose run --rm scip-java`
 after large refactors or when queries return stale results. It covers the
 active version's sources; other matrix versions share those sources via
