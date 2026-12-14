@@ -118,6 +118,32 @@ python3 tools/scip/insights.py dead      # zero-external-reference type candidat
 Cross-reference with detekt: files appearing in both detekt's debt list and
 insights' seams (e.g. `TerrasectToml*`) are the strongest refactor targets.
 
+### Shape solver
+
+`tools/scip/shape.py` moves from measurement to prescription — graph
+algorithms (stdlib only) over the same dependency graph, suggesting a better
+shape for the code:
+
+```sh
+python3 tools/scip/shape.py all       # cycles + layers + clusters + hubs
+python3 tools/scip/shape.py cycles    # SCC components + in-component cut list
+python3 tools/scip/shape.py layers    # target hierarchy + upward violations
+python3 tools/scip/shape.py clusters  # communities vs packages (modularity Q)
+```
+
+- **cycles** — Tarjan SCC + greedy minimum-feedback-arc approximation; the
+  exact edges to cut/invert per component, ranked by blast radius
+- **layers** — longest-path layering of the acyclic skeleton: the target
+  hierarchy plus every upward non-cycle dependency (inversion candidates)
+- **clusters** — label propagation + modularity: cohesive file groups versus
+  the current type-based packages (repackaging candidates)
+- **hubs** — fan-in concentration (facade/split candidates)
+
+Graph = first-party main sources only; edge A→B = "A mentions a type symbol
+defined in B". Output is evidence-backed guidance, not verdicts: the greedy
+FAS gives a feasible cut set, not a proven minimum, and cluster ties can
+shift boundaries.
+
 ### Third-party consumers (evaluated 2026-12)
 
 - **dora** (`butttons/dora`) — **NO-GO**: frozen at v2.0.0 (2026-03, GitHub

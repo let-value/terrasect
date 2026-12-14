@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Architecture shape solver over a converted SCIP index.
+
+Answers "what better shape could the code take?" with ranked, evidence-backed
+suggestions computed by graph algorithms (stdlib only):
+
+- cycles:   strongly connected components + greedy minimum-feedback-arc
+            approximation; backward edges are the move/invert candidates
+- layers:   longest-path layering over the acyclic skeleton — the target
+            hierarchy the code would have once cycle edges are cut
+- clusters: label propagation + modularity — cohesive file groups vs the
+            current package layout (repackaging candidates)
+- hubs:     fan-in concentration (facade/split candidates)
+
+Graph: first-party MAIN sources only (common/src/main/**). Edge A->B means
+"A mentions a type symbol defined in B". Blast radii count all dependents
+(including tests) from the full index.
+
+Usage: python3 tools/scip/shape.py [all|cycles|layers|clusters|hubs] [--db PATH] [--top N]
+"""
+
+import argparse
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from insights import analyze, load
+
+MAIN = "common/src/main/"
+
+
+def package_of(path):
+    parts = path.split("/")
+    if "terrasect" in parts:
+        rest = parts[parts.index("terrasect") + 1:-1]
+        return "/".join(rest) if rest else "(root)"
+    return "(other)"
+
+
+def build_graph(fanout, fanin):
+    deps = {
+        f: {d for d in ds if d.startswith(MAIN)}
+        for f, ds in fanout.items()
+        if f.startswith(MAIN)
+    }
+    nodes = {f for f, ds in deps.items() if ds} | {d for ds in deps.values() for d in ds}
+    rdeps = defaultdict(set)
+    for f, ds in deps.items():
+        for d in ds:
+            rdeps[d].add(f)
+    return nodes, deps, rdeps
+
+
+def sccs(nodes, adj):
+    counter = [0]
+    stack, index, lowlink, on_stack, result = [], {}, {}, {}, []
+
+    def connect(v):
+        index[v] = lowlink[v] = counter[0]
+        counter[0] += 1
+        stack.append(v)
+        on_stack[v] = True
+        for w in adj.get(v, frozenset()):
+            if w not in index:
+                connect(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif on_stack.get(w):
+                lowlink[v] = min(lowlink[v], index[w])
+        if lowlink[v] == index[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on_stack[w] = False
+                comp.append(w)
+                if w == v:
+                    break
+            if len(comp) > 1:
+                result.append(sorted(comp))
+
+    sys.setrecursionlimit(10000)
+    for v in sorted(nodes):
+        if v not in index:
+            connect(v)
+    return result
+
+
+def fas_order(nodes, adj):
+    """Greedy feedback-arc approximation (sink-peeling + max-degree seeds).
+
+    Returns (order, backward) where order runs foundational-first and
+    backward = edges (a, b) with pos(a) < pos(b): a sits below b yet depends
+    on it — the edge to move, invert, or break.
+    """
+    remaining = set(nodes)
+    order = []
+    while remaining:
+        peeled = True
+        while peeled:
+            peeled = False
+            for v in sorted(remaining):
+                if not (adj.get(v, frozenset()) & remaining):
+                    order.append(v)
+                    remaining.discard(v)
+                    peeled = True
+                    break
+        if not remaining:
+            break
+        indeg = {v: sum(1 for u in remaining if v in adj.get(u, frozenset())) for v in remaining}
+        seed = max(
+            remaining, key=lambda v: (len(adj.get(v, frozenset()) & remaining) - indeg[v], v)
+        )
+        order.append(seed)
+        remaining.discard(seed)
+    pos = {v: i for i, v in enumerate(order)}
+    backward = sorted(
+        (a, b) for a in nodes for b in adj.get(a, ()) if pos[a] < pos[b]
+    )
+    return order, backward
+
+
+def layering(nodes, adj, backward):
+    back = set(backward)
+    fwd = {v: [d for d in adj.get(v, frozenset()) if (v, d) not in back] for v in nodes}
+    layers = {}
+
+    def depth(v, seen=frozenset()):
+        if v in layers:
+            return layers[v]
+        if v in seen:
+            return 0
+        successors = [d for d in fwd.get(v, ()) if d in nodes]
+        value = 0 if not successors else 1 + max(depth(d, seen | {v}) for d in successors)
+        layers[v] = value
+        return value
+
+    for v in sorted(nodes):
+        depth(v)
+    return layers, fwd
+
+
+def communities(nodes, undirected):
+    label = {v: i for i, v in enumerate(sorted(nodes))}
+    for _ in range(30):
+        changed = False
+        for v in sorted(nodes):
+            nbrs = undirected.get(v)
+            if not nbrs:
+                continue
+            counts = Counter(label[u] for u in sorted(nbrs))
+            top, top_n = counts.most_common(1)[0]
+            if top_n > counts.get(label[v], 0) and top != label[v]:
+                label[v] = top
+                changed = True
+        if not changed:
+            break
+    groups = defaultdict(list)
+    for v, lab in label.items():
+        groups[lab].append(v)
+    return [sorted(g) for g in groups.values() if len(g) > 1], label
+
+
+def modularity(nodes, undirected, label):
+    edges = sum(len(s) for s in undirected.values()) // 2
+    if not edges:
+        return 0.0
+    degree = {v: len(undirected.get(v, ())) for v in nodes}
+    internal = Counter()
+    for v in nodes:
+        for u in undirected.get(v, ()):
+            if label[v] == label[u]:
+                internal[label[v]] += 1
+    q = 0.0
+    for lab in set(label.values()):
+        deg_sum = sum(degree[v] for v in nodes if label[v] == lab)
+        q += internal[lab] / (2 * edges) - (deg_sum / (2 * edges)) ** 2
+    return q
+
+
+def report(args):
+    docs, symbols, edges = load(args.db)
+    _, fanin, fanout, _ = analyze(docs, symbols, edges)
+    nodes, deps, rdeps = build_graph(fanout, fanin)
+    if not nodes:
+        sys.exit("no first-party main-source dependency graph found in " + str(args.db))
+
+    undirected = defaultdict(set)
+    for a, ds in deps.items():
+        for b in ds:
+            undirected[a].add(b)
+            undirected[b].add(a)
+
+    components = sccs(nodes, deps)
+    order, backward = fas_order(nodes, deps)
+    scc_of = {v: i for i, comp in enumerate(components) for v in comp}
+    cycle_set = {
+        (a, b)
+        for a, b in backward
+        if a in scc_of and scc_of.get(a) == scc_of.get(b)
+    }
+    violations = [(a, b) for a, b in backward if (a, b) not in cycle_set]
+    layers, fwd = layering(nodes, deps, backward)
+    comps, label = communities(nodes, undirected)
+    q = modularity(nodes, undirected, label)
+
+    def blast(f):
+        return len(fanin.get(f, ()))
+
+    def short(f):
+        return f.removeprefix("common/src/main/kotlin/terrasect/").removeprefix(
+            "common/src/main/java/terrasect/"
+        )
+
+    if args.mode in ("all", "cycles"):
+        print(f"== cycles: {len(components)} cyclic component(s); {len(cycle_set)} in-component edge(s) to cut ==")
+        for i, comp in enumerate(components):
+            names = ", ".join(short(c) for c in comp)
+            print(f"  component {i} {{{names}}}")
+            cuts = sorted(
+                ((a, b) for a, b in cycle_set if scc_of[a] == i),
+                key=lambda e: -(blast(e[0]) + blast(e[1])),
+            )
+            for a, b in cuts[: args.top]:
+                print(
+                    f"    cut: {short(a)} -> {short(b)}   "
+                    f"(blast: {blast(a)} dependents on {short(a)}, {blast(b)} on {short(b)})"
+                )
+        print("  reading: cut/invert the listed edges (or move the target below its dependent) to make each component acyclic")
+
+    if args.mode in ("all", "layers"):
+        tiers = defaultdict(list)
+        for v, l in layers.items():
+            tiers[l].append(v)
+        print(f"\n== layers: {len(tiers)}-level hierarchy once cycle edges are cut ==")
+        for level in sorted(tiers):
+            members = sorted(tiers[level])
+            shown = ", ".join(short(m) for m in members[:6])
+            more = f" (+{len(members) - 6})" if len(members) > 6 else ""
+            print(f"  L{level}: {shown}{more}")
+        ranked_v = sorted(violations, key=lambda e: -(blast(e[0]) + blast(e[1])))
+        print(f"  upward non-cycle dependencies (layering violations): {len(ranked_v)}; top {min(args.top, len(ranked_v))}:")
+        for a, b in ranked_v[: args.top]:
+            print(
+                f"    {short(a)} -> {short(b)}   (blast: {blast(a)}/{blast(b)})"
+                f"  — move {short(b)} down, or invert the dependency"
+            )
+        print("  reading: L0 = depends on nothing (foundation); dependencies point strictly downward")
+
+    if args.mode in ("all", "clusters"):
+        print(f"\n== clusters: modularity Q={q:.3f}, {len(comps)} community(ies) ==")
+        pkg_split = defaultdict(set)
+        for i, comp in enumerate(comps):
+            pkgs = Counter(package_of(f) for f in comp)
+            if len(pkgs) > 1:
+                detail = ", ".join(f"{p}x{n}" for p, n in pkgs.most_common())
+                print(f"  cohesive cluster across packages: {detail}  (files: {len(comp)})")
+            for p in pkgs:
+                pkg_split[p].add(i)
+        splits = [
+            (p, cs)
+            for p, cs in sorted(pkg_split.items(), key=lambda kv: -len(kv[1]))
+            if len(cs) > 1
+        ]
+        for pkg, cs in splits[:6]:
+            print(f"  package '{pkg}' splits across {len(cs)} clusters — boundary candidate")
+        if len(splits) > 6:
+            print(f"  (+{len(splits) - 6} more split packages)")
+
+    if args.mode in ("all", "hubs"):
+        print("\n== hubs: fan-in concentration (facade/split candidates) ==")
+        for f, external in sorted(fanin.items(), key=lambda kv: -len(kv[1]))[: args.top]:
+            if not f.startswith(MAIN):
+                continue
+            print(f"  {len(external):3d} dependents | {short(f)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "mode", nargs="?", default="all", choices=["all", "cycles", "layers", "clusters", "hubs"]
+    )
+    parser.add_argument("--db", type=Path, default=Path("index.db"))
+    parser.add_argument("--top", type=int, default=10)
+    report(parser.parse_args())
+
+
+if __name__ == "__main__":
+    main()
