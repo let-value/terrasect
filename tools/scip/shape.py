@@ -81,6 +81,7 @@ def sccs(nodes, adj):
     for v in sorted(nodes):
         if v not in index:
             connect(v)
+    result.sort(key=lambda c: c[0])
     return result
 
 
@@ -217,7 +218,7 @@ def report(args):
             print(f"  component {i} {{{names}}}")
             cuts = sorted(
                 ((a, b) for a, b in cycle_set if scc_of[a] == i),
-                key=lambda e: -(blast(e[0]) + blast(e[1])),
+                key=lambda e: (-(blast(e[0]) + blast(e[1])), e),
             )
             for a, b in cuts[: args.top]:
                 print(
@@ -236,7 +237,7 @@ def report(args):
             shown = ", ".join(short(m) for m in members[:6])
             more = f" (+{len(members) - 6})" if len(members) > 6 else ""
             print(f"  L{level}: {shown}{more}")
-        ranked_v = sorted(violations, key=lambda e: -(blast(e[0]) + blast(e[1])))
+        ranked_v = sorted(violations, key=lambda e: (-(blast(e[0]) + blast(e[1])), e))
         print(f"  upward non-cycle dependencies (layering violations): {len(ranked_v)}; top {min(args.top, len(ranked_v))}:")
         for a, b in ranked_v[: args.top]:
             print(
@@ -267,7 +268,7 @@ def report(args):
 
     if args.mode in ("all", "hubs"):
         print("\n== hubs: fan-in concentration (facade/split candidates) ==")
-        for f, external in sorted(fanin.items(), key=lambda kv: -len(kv[1]))[: args.top]:
+        for f, external in sorted(fanin.items(), key=lambda kv: (-len(kv[1]), kv[0]))[: args.top]:
             if not f.startswith(MAIN):
                 continue
             print(f"  {len(external):3d} dependents | {short(f)}")
