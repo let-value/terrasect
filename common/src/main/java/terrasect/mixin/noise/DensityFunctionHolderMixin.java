@@ -1,6 +1,8 @@
 package terrasect.mixin.noise;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import java.util.Objects;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,6 +44,20 @@ public class DensityFunctionHolderMixin implements DensityFunctionHolderExtender
       ext.terrasect$setKey(this.terrasect$key);
     }
     return rebuilt;
+  }
+
+  // Stamp keys before visitor memoization so enclosing graph equality preserves registered
+  // identity.
+  @ModifyReturnValue(
+      method = "equals(Ljava/lang/Object;)Z",
+      at = @At("RETURN"),
+      remap = false,
+      require = 1,
+      allow = 1)
+  private boolean terrasect$compareKeys(boolean vanillaEqual, Object other) {
+    return vanillaEqual
+        && Objects.equals(
+            this.terrasect$key, ((DensityFunctionHolderExtender) other).terrasect$getKey());
   }
 
   @Override

@@ -3,6 +3,7 @@ package terrasect.gametest
 
 import com.mojang.serialization.Lifecycle
 import java.util.function.Supplier
+import net.minecraft.core.Holder
 import net.minecraft.core.MappedRegistry
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.Registries
@@ -53,6 +54,7 @@ internal fun checkRegisteredHolderIdentity(server: MinecraftServer) {
   )
   val failures = rows.mapNotNull { runHolderRow(server, it, true) }.toMutableList()
   failures += rows.mapNotNull { runHolderRow(server, it, false) }
+  checkMappedHolderEquality(equalA, equalB, unequalB)
   check(failures.isEmpty()) { "registered density holder identity mismatches: $failures" }
 }
 
@@ -72,8 +74,8 @@ private fun registeredConstants(bValue: Double): Pair<DensityFunction, DensityFu
   check((a == b) == (bValue == 0.25))
   val aRoot: DensityFunction = DensityFunctions.HolderHolder(aHolder)
   val bRoot: DensityFunction = DensityFunctions.HolderHolder(bHolder)
-  val aKey = (aRoot as? DensityFunctionHolderExtender)?.`terrasect$getKey`()
-  val bKey = (bRoot as? DensityFunctionHolderExtender)?.`terrasect$getKey`()
+  val aKey = holderKey(aRoot)
+  val bKey = holderKey(bRoot)
   holderLog.info("registered holder captured keys: A={} B={}", aKey, bKey)
   check(aKey == "probe_a:equal" && bKey == "probe_b:equal") {
     "invalid holder fixture: captured keys A=$aKey B=$bKey"
@@ -97,10 +99,25 @@ private fun syntheticSettings(base: NoiseGeneratorSettings, router: NoiseRouter)
     base.oreVeinsEnabled(), base.useLegacyRandomSource(),
   )
 
-private fun describeRoot(root: DensityFunction): String {
-  val key = (root as? DensityFunctionHolderExtender)?.`terrasect$getKey`()
-  val raw = root.compute(DensityFunction.SinglePointContext(8, 64, 8))
-  return "identity=${System.identityHashCode(root)} key=$key raw=$raw"
+private fun holderKey(root: DensityFunction): String? =
+  (root as? DensityFunctionHolderExtender)?.`terrasect$getKey`()
+
+private fun checkMappedHolderEquality(a: DensityFunction, b: DensityFunction, otherB: DensityFunction) {
+  val visitor = DensityFunction.Visitor { it }
+  val mappedA = a.mapAll(visitor)
+  val mappedAgain = a.mapAll(visitor)
+  val mappedB = b.mapAll(visitor)
+  val mappedOtherB = otherB.mapAll(visitor)
+  val keylessA: DensityFunction = DensityFunctions.HolderHolder(Holder.direct(DensityFunctions.constant(0.25)))
+  val keylessB: DensityFunction = DensityFunctions.HolderHolder(Holder.direct(DensityFunctions.constant(0.25)))
+  check(holderKey(mappedA) == "probe_a:equal" && holderKey(mappedB) == "probe_b:equal")
+  check(mappedA !== mappedAgain && mappedA == mappedAgain && mappedA.hashCode() == mappedAgain.hashCode())
+  check(mappedA != mappedB && mappedB != mappedA)
+  check(holderKey(mappedOtherB) == holderKey(mappedB) && mappedB != mappedOtherB)
+  check(holderKey(keylessA) == null && holderKey(keylessB) == null)
+  check(keylessA == keylessB && keylessA.hashCode() == keylessB.hashCode())
+  check(keylessA != mappedA && mappedA != keylessA)
+  check(DensityFunctions.flatCache(mappedA) != DensityFunctions.flatCache(mappedB))
 }
 
 private fun runHolderRow(server: MinecraftServer, row: HolderRow, seedHolders: Boolean): String? {
@@ -112,12 +129,11 @@ private fun runHolderRow(server: MinecraftServer, row: HolderRow, seedHolders: B
   val random = RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), level.seed)
   val seeded = random.router()
   val input = if (seedHolders) seeded else row.router
-  holderLog.info(
-    "holder row={} seedHolders={} seededTemperature={} seededVegetation={} same={} " +
-      "inputTemperature={} inputVegetation={}",
-    row.name, seedHolders, describeRoot(seeded.temperature()), describeRoot(seeded.vegetation()),
-    seeded.temperature() === seeded.vegetation(), describeRoot(input.temperature()), describeRoot(input.vegetation()),
-  )
+  val temperatureKey = holderKey(input.temperature())
+  val humidityKey = holderKey(input.vegetation())
+  val keysMatch =
+    temperatureKey == holderKey(row.router.temperature()) &&
+      humidityKey == holderKey(row.router.vegetation())
   val local = holderChunkContext(server, random, row.constrained)
   val chunk = detachedHolderChunk(server, random, settings, local)
   val samplerMethod =
@@ -127,15 +143,14 @@ private fun runHolderRow(server: MinecraftServer, row: HolderRow, seedHolders: B
   val attached = (sampler as ClimateSamplerExtender).`terrasect$getNoiseChunk`() === chunk
   val point = sampler.sample(2, 16, 2)
   holderLog.info(
-    "holder row={} seedHolders={} samplerTemperature={} samplerHumidity={} same={} " +
-      "attached={} sampled={}/{} expected={}/{}",
-    row.name, seedHolders, describeRoot(sampler.temperature()), describeRoot(sampler.humidity()),
-    sampler.temperature() === sampler.humidity(), attached, point.temperature(), point.humidity(),
-    row.expectedTemperature, row.expectedHumidity,
+    "holder row={} seedHolders={} inputKeys={}/{} keysMatch={} attached={} sampled={}/{} expected={}/{}",
+    row.name, seedHolders, temperatureKey, humidityKey, keysMatch, attached,
+    point.temperature(), point.humidity(), row.expectedTemperature, row.expectedHumidity,
   )
   val matched = point.temperature() == row.expectedTemperature && point.humidity() == row.expectedHumidity
-  return if (attached && matched) null
-  else "${row.name} seedHolders=$seedHolders attached=$attached sampled=${point.temperature()}/${point.humidity()}"
+  return if (keysMatch && attached && matched) null
+  else "${row.name} seedHolders=$seedHolders keysMatch=$keysMatch attached=$attached " +
+    "sampled=${point.temperature()}/${point.humidity()}"
 }
 
 private fun holderChunkContext(server: MinecraftServer, random: RandomState, constrained: Boolean): ChunkContext {
