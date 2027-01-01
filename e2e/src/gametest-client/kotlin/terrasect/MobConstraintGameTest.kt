@@ -43,7 +43,7 @@ private fun registerBlockZombiePreset() {
     RegionRegistry().apply {
       setRoot("minecraft:overworld", "overworld_root")
       region("overworld_root").strategy(Strategy.subdivision().tiling()).mobs {
-        blockNames("minecraft:zombie")
+        blockNames("minecraft:zombie", "minecraft:skeleton")
       }
       region("horse_blocked").parent("overworld_root").budget(15).mobs {
         blockNames("minecraft:horse")
@@ -92,7 +92,7 @@ private fun runMobSpawnProbe(
   scenarioName: String,
   screenshotLabel: String?,
   screenshotDir: Path?,
-): Pair<Map<String, Int>, Long> {
+): Triple<Map<String, Int>, Long, Int> {
   val originalPresetId = PresetRegistry.forcePresetId
   PresetRegistry.forcePresetId = presetId
 
@@ -145,7 +145,8 @@ private fun runMobSpawnProbe(
     )
     log.info("[{}] natural MOB_APPLIED={}", scenarioName, snapshot.second)
     WideMobAudit.run(context, game.server, presetId == BLOCK_ZOMBIE_PRESET)
-    return snapshot
+    val passengers = JockeyAudit.run(context, game.server, presetId == BLOCK_ZOMBIE_PRESET)
+    return Triple(snapshot.first, snapshot.second, passengers)
   } finally {
     game.close()
     PresetRegistry.forcePresetId = originalPresetId
@@ -198,7 +199,7 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
     val previousBackend = enableMobInstrumentation()
 
     try {
-      val (vanillaCounts, _) =
+      val (vanillaCounts, _, vanillaPassengers) =
         runMobSpawnProbe(
           context,
           DISABLED_PRESET,
@@ -209,7 +210,7 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
 
       Instr.reset()
       registerBlockZombiePreset()
-      val (constrainedCounts, appliedCount) =
+      val (constrainedCounts, appliedCount, constrainedPassengers) =
         runMobSpawnProbe(
           context,
           BLOCK_ZOMBIE_PRESET,
@@ -240,6 +241,8 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
         "[block_by_name] blockNames(minecraft:zombie) must produce zero naturally-spawned zombie " +
           "entities; found $constrainedZombies. Other mobs in constrained world: $constrainedCounts.",
       )
+      check(vanillaPassengers == 1) { "inconclusive: native spider did not create a jockey" }
+      assertEquals(0, constrainedPassengers, "blocked skeleton entered the world as a natural spider jockey")
     } finally {
       PresetRegistry.forcePresetId = null
       PresetRegistry.presets.remove(BLOCK_ZOMBIE_PRESET)
