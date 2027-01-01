@@ -190,7 +190,8 @@ object StructureHandler {
     chunkPos: ChunkPos,
   ): Pair<BlockPos, Holder<Structure>>? {
     if (levelReader !is ServerLevel) return null
-    val ctx = DimensionContext.get(ResourceKeyCompat.getKeyId(levelReader.dimension())) ?: return null
+    val ctx =
+      DimensionContext.get(ResourceKeyCompat.getKeyId(levelReader.dimension())) ?: return null
     val forced = ctx.forcedStructures ?: return null
     val spacing = placement.spacing()
     val minX = Math.floorDiv(chunkPos.x, spacing) * spacing
