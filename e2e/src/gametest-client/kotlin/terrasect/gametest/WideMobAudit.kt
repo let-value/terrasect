@@ -31,34 +31,44 @@ private val log = LoggerFactory.getLogger("WideMobAudit")
 
 @Suppress("UnstableApiUsage")
 internal object WideMobAudit {
-  private val chunk = ChunkPos(2, 0)
-  private val rawX = chunk.minBlockX + 15
-  private val finalX = chunk.minBlockX + 14
-  private val z = chunk.minBlockZ + 8
+  private data class Probe(
+    val chunk: ChunkPos,
+    val drawX: Int,
+    val finalX: Int,
+    val allowed: Boolean,
+  ) {
+    val rawX = chunk.minBlockX + drawX
+    val z = chunk.minBlockZ + 8
+    val draws = listOf(drawX, 8)
+  }
+
+  private val probes =
+    listOf(Probe(ChunkPos(4, 0), 15, 78, false), Probe(ChunkPos(3, 0), 0, 49, true))
   private val horse = EntityTypes.HORSE
 
   fun run(context: ClientGameTestContext, server: TestServerContext, constrained: Boolean) {
     server.runCommand("time set noon")
     server.runOnServer(
-      FailableConsumer<MinecraftServer, Exception> { preparePlatform(it.overworld()) }
+      FailableConsumer<MinecraftServer, Exception> { server ->
+        probes.forEach { preparePlatform(server.overworld(), it) }
+      }
     )
     context.waitTicks(20)
     server.runOnServer(
       FailableConsumer<MinecraftServer, Exception> { server ->
         val level = server.overworld()
-        if (constrained) verifyRegions(level)
+        if (constrained) probes.forEach { verifyRegions(level, it) }
         else check(DimensionContext.get("minecraft:overworld") == null)
-        val inserted = spawn(level, horseBiome(level), constrained)
-        if (constrained) {
-          assertTrue(
-            inserted.isEmpty(),
-            "Chunk population must reject the blocked final position; inserted=$inserted",
-          )
-        } else {
+        val biome = horseBiome(level)
+        val results = probes.map { spawn(level, biome, constrained, it) }
+        probes.zip(results).forEach { (probe, inserted) ->
+          val expected =
+            if (constrained && !probe.allowed) emptyList()
+            else listOf(BlockPos(probe.finalX, groundY(level) + 1, probe.z))
           assertEquals(
-            listOf(BlockPos(finalX, groundY(level) + 1, z)),
+            expected,
             inserted,
-            "Inconclusive fixture: vanilla must insert the boundary horse at the clamped position",
+            "Final ownership ${probe.rawX} -> ${probe.finalX}, constrained=$constrained",
           )
         }
       }
@@ -67,12 +77,12 @@ internal object WideMobAudit {
 
   private fun groundY(level: ServerLevel) = level.maxY - 6
 
-  // Both worlds receive the same sunlit platform across the chunk boundary.
-  private fun preparePlatform(level: ServerLevel) {
+  // Both worlds receive the same two sunlit platforms across chunk boundaries.
+  private fun preparePlatform(level: ServerLevel, probe: Probe) {
     val groundY = groundY(level)
-    level.getChunk(chunk.x, chunk.z)
-    for (x in rawX - 2..rawX + 2) {
-      for (pz in z - 2..z + 2) {
+    level.getChunk(probe.chunk.x, probe.chunk.z)
+    for (x in probe.rawX - 2..probe.rawX + 2) {
+      for (pz in probe.z - 2..probe.z + 2) {
         level.setBlockAndUpdate(BlockPos(x, groundY, pz), Blocks.GRASS_BLOCK.defaultBlockState())
         for (y in groundY + 1..level.maxY) {
           level.setBlockAndUpdate(BlockPos(x, y, pz), Blocks.AIR.defaultBlockState())
@@ -102,18 +112,25 @@ internal object WideMobAudit {
     )
   }
 
-  private fun verifyRegions(level: ServerLevel) {
-    val access = level.getChunk(chunk.x, chunk.z) as ChunkAccessExtender
+  private fun verifyRegions(level: ServerLevel, probe: Probe) {
+    val access = level.getChunk(probe.chunk.x, probe.chunk.z) as ChunkAccessExtender
     val context = checkNotNull(access.`terrasect$getContext`())
     val dimension = checkNotNull(context.dimensionContext)
     assertTrue(dimension === DimensionContext.get("minecraft:overworld"))
     val lookup = checkNotNull(dimension.mobLookup)
-    val raw = checkNotNull(context.getRegion(rawX, z))
-    val final = checkNotNull(context.getRegion(finalX, z))
-    log.info("[wide-mob] rawX={} region={} finalX={} region={}", rawX, raw.name, finalX, final.name)
-    assertEquals("horse_allowed", raw.name)
-    assertEquals("horse_blocked", final.name)
-    assertTrue(lookup.allowSpawn(raw, horse) && !lookup.allowSpawn(final, horse))
+    val raw = checkNotNull(context.getRegion(probe.rawX, probe.z))
+    val final = checkNotNull(context.getRegion(probe.finalX, probe.z))
+    log.info(
+      "[wide-mob] rawX={} region={} finalX={} region={}",
+      probe.rawX,
+      raw.name,
+      probe.finalX,
+      final.name,
+    )
+    assertEquals(if (probe.allowed) "horse_blocked" else "horse_allowed", raw.name)
+    assertEquals(if (probe.allowed) "horse_allowed" else "horse_blocked", final.name)
+    assertEquals(!probe.allowed, lookup.allowSpawn(raw, horse))
+    assertEquals(probe.allowed, lookup.allowSpawn(final, horse))
     assertTrue(
       !lookup.allowSpawn(raw, EntityTypes.ZOMBIE) && !lookup.allowSpawn(final, EntityTypes.ZOMBIE)
     )
@@ -123,8 +140,11 @@ internal object WideMobAudit {
     level: ServerLevel,
     biome: Holder<Biome>,
     constrained: Boolean,
+    probe: Probe,
   ): List<BlockPos> {
     val y = groundY(level) + 1
+    val rawX = probe.rawX
+    val z = probe.z
     assertEquals(
       y,
       level.getHeight(SpawnPlacements.getHeightmapType(horse), rawX, z),
@@ -133,10 +153,10 @@ internal object WideMobAudit {
     val bounds = AABB(rawX - 3.0, y - 1.0, z - 3.0, rawX + 3.0, y + 3.0, z + 3.0)
     val before =
       level.getEntitiesOfClass(Horse::class.java, bounds) { true }.map { it.uuid }.toSet()
-    val random = HorseSpawnRandom()
-    NaturalSpawner.spawnMobsForChunkGeneration(level, biome, chunk, random)
+    val random = HorseSpawnRandom(probe.draws)
+    NaturalSpawner.spawnMobsForChunkGeneration(level, biome, probe.chunk, random)
     assertEquals(
-      listOf(15, 8),
+      probe.draws,
       random.coordinateDraws,
       "Native group must consume one exact x/z pair",
     )
@@ -154,8 +174,10 @@ internal object WideMobAudit {
 }
 
 // Select one native group, script one x/z pair and stationary retries, then end the group loop.
-private class HorseSpawnRandom(private val delegate: RandomSource = RandomSource.create(42L)) :
-  RandomSource by delegate {
+private class HorseSpawnRandom(
+  private val draws: List<Int>,
+  private val delegate: RandomSource = RandomSource.create(42L),
+) : RandomSource by delegate {
   private var firstFloat = true
   val coordinateDraws = mutableListOf<Int>()
 
@@ -167,7 +189,7 @@ private class HorseSpawnRandom(private val delegate: RandomSource = RandomSource
 
   override fun nextInt(bound: Int): Int =
     when (bound) {
-      16 -> listOf(15, 8)[coordinateDraws.size].also { coordinateDraws.add(it) }
+      16 -> draws[coordinateDraws.size].also { coordinateDraws.add(it) }
       1,
       5 -> 0
       else -> delegate.nextInt(bound)

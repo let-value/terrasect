@@ -45,10 +45,10 @@ private fun registerBlockZombiePreset() {
       region("overworld_root").strategy(Strategy.subdivision().tiling()).mobs {
         blockNames("minecraft:zombie")
       }
-      region("horse_blocked").parent("overworld_root").budget(8).mobs {
+      region("horse_blocked").parent("overworld_root").budget(15).mobs {
         blockNames("minecraft:horse")
       }
-      region("horse_allowed").parent("overworld_root").budget(8)
+      region("horse_allowed").parent("overworld_root").budget(10)
     }
 }
 
