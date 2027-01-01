@@ -47,7 +47,10 @@ private fun preset(anchor: Boolean): RegionRegistry =
 @Suppress("UnstableApiUsage")
 object OriginAnchorGameTest : FabricClientGameTest {
   override fun runTest(context: ClientGameTestContext) {
-    if (!GameTestFilter.shouldRun(this::class)) return
+    if (!GameTestFilter.shouldRun(this::class)) {
+      if (GameTestFilter.shouldRun(SmokeGameTest::class)) runForcedAnchorAudit(context, SEED, TARGET, ::preset)
+      return
+    }
 
     PresetRegistry.presets[OFF_PRESET] = preset(anchor = false)
     PresetRegistry.presets[ON_PRESET] = preset(anchor = true)
