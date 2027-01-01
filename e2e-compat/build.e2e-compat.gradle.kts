@@ -154,6 +154,11 @@ tasks {
 
   named<JavaExec>("runClientGameTest") {
     systemProperty("terrasect.e2eDir", e2eCompatDir.absolutePath)
+    if (isLatest && project.hasProperty("positionalExceptionProbe")) {
+      systemProperty("terrasect.positionalExceptionProbe", "true")
+      systemProperty("mixin.debug.export", "true")
+      systemProperty("mixin.debug.export.filter", "net.minecraft.world.level.biome.**")
+    }
     if (project.hasProperty("updateSnapshots")) {
       systemProperty("updateSnapshots", "true")
     }
