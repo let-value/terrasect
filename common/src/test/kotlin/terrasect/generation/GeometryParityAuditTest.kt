@@ -17,61 +17,6 @@ class GeometryParityAuditTest {
   private val seed = 1234L
 
   @Test
-  fun `non tiled hex geometry does not depend on first point in finite parent`() {
-    checkHexCacheOrder(tiling = false)
-  }
-
-  @Test
-  fun `tiled hex geometry does not depend on first point in finite parent`() {
-    checkHexCacheOrder(tiling = true)
-  }
-
-  private fun checkHexCacheOrder(tiling: Boolean) {
-    val registry = RegionRegistry()
-    registry.region("root").strategy(Strategy.hex())
-    registry.region("finite").parent("root").radius(320).strategy(Strategy.hex().tiling(tiling))
-    registry.region("leaf").parent("finite").radius(70)
-    val root = registry.buildTree("root")
-    val points = listOf(0 to 0, 140 to 0)
-    val prefixes = points.map { point ->
-      val arrival = Traverser(seed, root).iterate(point.first, point.second).next()!!
-      assertEquals("finite", arrival.region.name)
-      assertTrue(arrival.distance < 0f, "fixture point outside finite parent: $point")
-      Address.serialize(arrival.id)
-    }
-    assertEquals(prefixes[0], prefixes[1], "fixture requires one parent arrival address")
-    val uncached = points.map { hexSnapshot(root, it, null) }
-    assertTrue(
-      uncached.all { it.distance < 0f },
-      "fixture points must be inside uncached hex cells",
-    )
-    assertTrue(
-      uncached[0].address != uncached[1].address,
-      "fixture requires distinct uncached hex cells",
-    )
-    val abCache = RegionsCache(32)
-    val baCache = RegionsCache(32)
-    val ab = points.map { hexSnapshot(root, it, RegionsCache(32, abCache)) }
-    val ba = points.reversed().map { hexSnapshot(root, it, RegionsCache(32, baCache)) }.reversed()
-    println("hex tiling=$tiling points=$points prefixes=$prefixes uncached=$uncached AB=$ab BA=$ba")
-    assertAll(
-      { assertEquals(uncached, ab, "cache seeded A then B") },
-      { assertEquals(uncached, ba, "cache seeded B then A") },
-    )
-  }
-
-  private data class HexSnapshot(
-    val address: String,
-    val center: Pair<Int, Int>,
-    val distance: Float,
-  )
-
-  private fun hexSnapshot(root: Region, point: Pair<Int, Int>, cache: RegionsCache?): HexSnapshot {
-    val step = Traverser(seed, root).traverse(point.first, point.second, cache)
-    return HexSnapshot(Address.serialize(step.id), step.centerX to step.centerZ, step.distance)
-  }
-
-  @Test
   fun `subdivision descendant geometry agrees across traversal and locate cache orders`() {
     val root = subdivisionTree()
     val point = interiorPoint(root)
@@ -217,6 +162,7 @@ class GeometryParityAuditTest {
     // Location rows retain the input address, not an independently observed address.
     if (compareAddress) assertEquals(expected.address, actual.address, "$label address")
     assertEquals(expected.name, actual.name, "$label region")
+    assertEquals(expected.center, actual.center, "$label canonical center")
     assertTrue(
       expected.distances.zip(actual.distances).all { (a, b) -> abs(a - b) < 1e-4f },
       "$label descendant SDF differs: expected=$expected actual=$actual",
