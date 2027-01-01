@@ -6,7 +6,7 @@
 #   scip print --json index.scip > index.json
 #   scip expt-convert index.scip --output index.db && sqlite3 index.db "SELECT ..."
 #
-#   docker compose up -d glean         # Glean facts DB + Hyperlink UI at :8888
+#   docker compose --profile glean-legacy up -d glean # optional Glean facts DB + Hyperlink UI at :8888
 #                                      # (stage facts first: tools/glean/refresh.sh)
 #
 # The scip-java service keeps its Gradle home in a named volume, so the
@@ -29,12 +29,13 @@ services:
     command: bash tools/scip/index.sh # image's /bin/sh is dash; the script needs bash
 
   glean:
+    profiles: [glean-legacy] # optional manual experiment; not part of normal agent navigation
     # Glean demo image — frozen at 2024-06-10 (upstream image pipeline failing
-    # since, so this tag is effectively static). Facts must be filtered to its
+    # since, so this image is legacy). Facts must be filtered to its
     # older schema (tools/glean/refresh.sh). amd64-only: runs under emulation.
     # Re-verify: docker buildx imagetools inspect ghcr.io/facebookincubator/glean/demo
     platform: linux/amd64
-    image: ghcr.io/facebookincubator/glean/demo:latest
+    image: ghcr.io/facebookincubator/glean/demo@sha256:eec9d45a51f7c0bcc8d2260b3e519cd633034851b84cda0bf9d0f91bc8ba6a10
     working_dir: /glean-demo
     volumes:
       - .:/sources:ro

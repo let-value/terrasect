@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 CACHE=.glean-cache
-IMAGE=ghcr.io/facebookincubator/glean/demo:latest
+IMAGE=ghcr.io/facebookincubator/glean/demo@sha256:eec9d45a51f7c0bcc8d2260b3e519cd633034851b84cda0bf9d0f91bc8ba6a10
 mkdir -p "$CACHE"
 
 if [[ ! -f index.scip ]]; then
@@ -33,4 +33,4 @@ if [[ ! -d "$CACHE/schema/source" ]]; then
 fi
 
 python3 tools/glean/filter-facts.py "$CACHE/schema/source" "$CACHE/facts.json" "$CACHE/facts2.json"
-echo "staged $CACHE/facts2.json — serve with: docker compose up -d glean"
+echo "staged $CACHE/facts2.json — serve with: docker compose --profile glean-legacy up -d glean"

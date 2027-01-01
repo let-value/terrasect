@@ -1,8 +1,8 @@
 # Code Intelligence & Quality Tooling
 
-Structural insight and quality gates for Terrasect. Two layers are onboarded; a
-third (structural search/rewrite) is deferred until a review surfaces a need it
-alone can fill.
+Structural insight and quality gates for Terrasect. Compiler-derived references
+and static quality checks are the core workflow; optional tools must earn their
+operating cost on concrete tasks.
 
 | Layer | Question | Tool |
 |---|---|---|
@@ -10,7 +10,7 @@ alone can fill.
 | Quality analysis | What's wrong; what to refactor; CI gate | [detekt](https://detekt.dev) via the Gradle plugin, baseline-ratcheted |
 | Structural query/rewrite | Find/rewrite code by AST shape | *deferred* — `ast-grep` is installed on dev machines but not integrated |
 | Agent navigation & scoped impact | What does this edit touch? refs, callers, dead exports, ranked impact | Crux MCP tools over the same index (`tools/crux/ask.sh`) |
-| Code-facts DB & graph UI | Entity-level Angle queries; browsable architecture graph | Glean via the `glean` compose service |
+| Code-facts DB & graph UI (optional legacy experiment) | Entity-level Angle queries; browsable architecture graph | Glean via the `glean-legacy` Compose profile; Crux already exports graph HTML |
 
 A SCIP index is navigation, not judgment: it never says a method is too complex.
 detekt is judgment without resolution: it can't answer "who calls this". Use
@@ -242,32 +242,37 @@ Verified caveats:
 - Its cycle view (symbol-level granularity) can find more SCCs than
   `shape.py` (file-level): Crux reports them at symbol granularity.
 
-### Code-facts DB: Glean
+### Optional legacy code-facts DB: Glean
 
 Glean (Meta) stores SCIP-derived facts in a queryable database with the Angle
-query language and a Hyperlink web UI. Onboarded as a compose service on the
-frozen 2024-06 demo image:
+query language and a Hyperlink web UI. A repeat offline probe on the pinned
+2024-06 amd64 demo image imported the filtered Terrasect facts and returned
+reference facts. It has not demonstrated a navigation advantage over direct
+SCIP/SQLite or Crux in the Terra/Luna task trials. Do not start it as an agent
+prerequisite; it is an explicit manual experiment:
 
 ```sh
 tools/glean/install.sh        # build scip_to_glean from a pinned commit (once)
 tools/glean/refresh.sh        # index.scip -> convert -> schema-filter -> .glean-cache/
-docker compose up -d glean    # loads the DB when stale; UI at http://localhost:8888
+docker compose --profile glean-legacy up -d glean # optional UI at http://localhost:8888
 ```
 
 Query the running instance:
 
 ```sh
-docker compose exec glean glean --service localhost:12345 stats --db terrasect/0 --per-predicate
-docker compose exec glean glean --service localhost:12345 query --db terrasect/0 --limit 5 \
+docker compose --profile glean-legacy exec glean glean --service localhost:12345 stats --db terrasect/0 --per-predicate
+docker compose --profile glean-legacy exec glean glean --service localhost:12345 query --db terrasect/0 --limit 5 \
   'scip.SymbolName { symbol = S, name = "Traverser" }; scip.Reference { symbol = S }'
 ```
 
 Verified caveats: the image predates the current converter output, so
-`refresh.sh` filters facts to the image schema (dropping `IsImplementation` /
-`EnclosingSymbol` / `SymbolSignature` — ~17% of facts); the image is
+`refresh.sh` filters facts to the image schema (dropping `IsImplementation`, `EnclosingRange`,
+`EnclosingSymbol` and `SymbolSignature` among other facts — ~17% total); the image is
 amd64-only (emulated); the DB lives in the `glean-db` named volume and
 reloads whenever `.glean-cache/facts2.json` changes; Hyperlink's `--repo`
-takes the bare name (`terrasect`, no `/0`).
+takes the bare name (`terrasect`, no `/0`). A reload currently deletes the old
+derived database before loading the new one; a failed reload leaves no usable
+previous database. Preserve any existing volume if retiring the experiment.
 
 ### Third-party consumers (evaluated 2026-12)
 
@@ -275,8 +280,8 @@ takes the bare name (`terrasect`, no `/0`).
   and npm alike); its parser requires pre-`TypedRange` occurrence ranges and
   cannot read scip-java 0.14.x output; its tree-sitter layer ships no Kotlin
   grammar. Re-evaluate only if maintenance resumes with TypedRange support.
-- **Glean** (`facebookincubator/Glean`, Meta) — **adopted 2026-12** as the
-  code-facts DB layer (compose service `glean`; see above): local code-facts
+- **Glean** (`facebookincubator/Glean`, Meta) — **optional legacy experiment** (initially evaluated 2026-12;
+  re-evaluated 2027-01; see above): local code-facts
   DB + Angle query language + Hyperlink web UI, consuming SCIP via
   `scip_to_glean`. Proven end-to-end on this repo's index:
   317K facts → 262K after schema filtering → DB with 61,956 `scip.Reference`,
