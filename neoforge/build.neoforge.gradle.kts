@@ -119,4 +119,11 @@ tasks {
   }
 }
 
+val verifyNeoForgeNightConfig =
+  tasks.register<VerifyNeoForgeNightConfig>("verifyNeoForgeNightConfig") {
+    artifact.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
+  }
+
+tasks.named("check") { dependsOn(verifyNeoForgeNightConfig) }
+
 apply(from = rootProject.file("gradle/server-smoke.gradle.kts"))

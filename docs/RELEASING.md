@@ -8,7 +8,9 @@ Five workflows in `.github/workflows/`:
 
 ## `ci.yml` — PR verification
 
-The build job runs formatting, buildSrc harness tests, common unit tests, and all nine production builds. Five lightweight smoke
+The build job runs formatting, buildSrc harness tests, common unit tests, and all nine production builds.
+The versioned NeoForge build tasks also verify the final jar does not embed loader-provided Night
+Config (classes, JarJar metadata and automatic module identity). Five lightweight smoke
 jobs restore the previous CI behavior: Fabric 1.20.1/1.21.1 run the server GameTest; newer Fabric
 versions run only `SmokeGameTest,LootConstraintBlockAllGameTest` in the development client.
 Packaged 26.2 clean and compatibility checks run separately in `runtime-tests.yml`.
