@@ -64,7 +64,10 @@ sqlite3 index.db "SELECT ..."
 ```
 
 `scip lint` "no matching SymbolInformation" errors for external
-(Minecraft/Gradle API) symbols are expected noise — filter with `grep -v`.
+(Minecraft/Gradle API) symbols may be unresolved dependencies. Investigate
+first-party errors against the index and source before deciding whether they
+are defects; `PresetIdHolder` is one known first-party lint report whose exact
+definition is present. Do not blanket-suppress these diagnostics.
 
 For SQL over the index, convert to SQLite first (`index.db`, git-ignored).
 Tables: `documents` (path, text), `global_symbols` (symbol, display_name,
@@ -85,10 +88,13 @@ JOIN documents d ON d.id = c.document_id
 WHERE s.symbol LIKE '%terrasect/generation/Traverser#%';
 ```
 
-Caveat: `scip-java` does not populate occurrence roles, so the `mentions.role`
-column can't separate definitions from references. Treat mentions in documents
-*other than* the defining file as references. For exact positions, use the JSON
-dump (`occurrences[].TypedRange` carries line/character ranges):
+The original common-scope JSON index contains 10,581 definition occurrences
+with `symbol_roles=1` and 61,956 occurrences whose omitted role defaults to
+0. The SQLite conversion stores role 1 and role 0 on deduplicated chunk
+mentions (7,563 and 23,796 rows in that snapshot, not occurrence counts).
+These encoded roles do not establish that an occurrence is a method call.
+For exact positions, use the JSON dump (`occurrences[].TypedRange` carries
+line/character ranges):
 
 ```sh
 jq -r '.documents[] as $d | $d.occurrences[]?
@@ -131,30 +137,29 @@ insights' seams (e.g. `TerrasectToml*`) are the strongest refactor targets.
 
 ### Shape solver
 
-`tools/scip/shape.py` moves from measurement to prescription — graph
-algorithms (stdlib only) over the same dependency graph, suggesting a better
-shape for the code:
+`tools/scip/shape.py` provides exploratory graph summaries (stdlib only) over
+the same dependency graph:
 
 ```sh
 python3 tools/scip/shape.py all --index index.scip  # cycles + layers + clusters + hubs
-python3 tools/scip/shape.py cycles    # SCC components + in-component cut list
-python3 tools/scip/shape.py layers    # target hierarchy + upward violations
-python3 tools/scip/shape.py clusters  # communities vs packages (modularity Q)
+python3 tools/scip/shape.py cycles    # SCCs + heuristic intra-SCC suggestions
+python3 tools/scip/shape.py layers    # SCC condensation tiers
+python3 tools/scip/shape.py clusters  # exploratory communities (modularity Q)
 ```
 
-- **cycles** — Tarjan SCC + greedy minimum-feedback-arc approximation; the
-  exact edges to cut/invert per component, ranked by blast radius
-- **layers** — longest-path layering of the acyclic skeleton: the target
-  hierarchy plus every upward non-cycle dependency (inversion candidates)
-- **clusters** — label propagation + modularity: cohesive file groups versus
-  the current type-based packages (repackaging candidates)
+- **cycles** — Tarjan SCC + bounded greedy heuristic suggestions restricted to
+  edges inside cyclic components; these are review prompts, not prescriptions
+- **layers** — longest-path tiers in the SCC condensation DAG; all edges
+  between components are retained and point toward lower tiers
+- **clusters** — label propagation + modularity communities; exploratory
+  groupings that do not prescribe package moves
 - **hubs** — fan-in concentration (facade/split candidates)
 
 Graph = first-party main sources only; edge A→B = "A mentions a type symbol
-defined in B". Shape also reports its main-only edge count; ownership coverage
-and the full edge count include main and test sources. Output is evidence-backed
-guidance, not verdicts: the greedy FAS gives a feasible cut set, not a proven
-minimum, and cluster boundaries are heuristic.
+defined in B". Shape reports its main-only edge count; ownership coverage and
+the full edge count include main and test sources. The graph includes indexed
+main-source paths only and excludes test paths. Intra-component suggestions are
+heuristic, not a proven minimum, and communities are exploratory.
 
 ### Agent navigation: Crux
 
@@ -221,7 +226,7 @@ Verified caveats:
   ambiguous / malformed); read it before treating absent evidence as absent
   usage.
 - Its cycle view (symbol-level granularity) can find more SCCs than
-  `shape.py` (type-level): Crux finds them, shape.py prescribes cuts.
+  `shape.py` (file-level): Crux reports them at symbol granularity.
 
 ### Code-facts DB: Glean
 

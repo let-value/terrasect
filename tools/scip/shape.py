@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Architecture shape solver over a SCIP index.
+"""Exploratory graph summaries over a SCIP index (stdlib only).
 
-Answers "what better shape could the code take?" with ranked, evidence-backed
-suggestions computed by graph algorithms (stdlib only):
-
-- cycles:   strongly connected components + greedy minimum-feedback-arc
-            approximation; backward edges are the move/invert candidates
-- layers:   longest-path layering over the acyclic skeleton — the target
-            hierarchy the code would have once cycle edges are cut
-- clusters: label propagation + modularity — cohesive file groups vs the
-            current package layout (repackaging candidates)
+- cycles:   SCCs + bounded greedy intra-SCC edge suggestions
+- layers:   longest-path tiers of the SCC condensation DAG
+- clusters: label propagation + modularity, exploratory communities
 - hubs:     fan-in concentration (facade/split candidates)
 
 Graph: first-party MAIN sources only (common/src/main/**). Edge A->B means
@@ -37,13 +31,13 @@ def package_of(path):
     return "(other)"
 
 
-def build_graph(fanout, fanin):
+def build_graph(fanout, fanin, paths=()):
     deps = {
         f: {d for d in ds if d.startswith(MAIN)}
         for f, ds in fanout.items()
         if f.startswith(MAIN)
     }
-    nodes = {f for f, ds in deps.items() if ds} | {d for ds in deps.values() for d in ds}
+    nodes = set(paths) | {f for f, ds in deps.items() if ds} | {d for ds in deps.values() for d in ds}
     rdeps = defaultdict(set)
     for f, ds in deps.items():
         for d in ds:
@@ -74,7 +68,7 @@ def sccs(nodes, adj):
                 comp.append(w)
                 if w == v:
                     break
-            if len(comp) > 1:
+            if len(comp) > 1 or v in adj.get(v, ()):
                 result.append(sorted(comp))
 
     sys.setrecursionlimit(10000)
@@ -114,29 +108,44 @@ def fas_order(nodes, adj):
         remaining.discard(seed)
     pos = {v: i for i, v in enumerate(order)}
     backward = sorted(
-        (a, b) for a in nodes for b in adj.get(a, ()) if pos[a] < pos[b]
+        (a, b) for a in nodes for b in adj.get(a, ()) if b in pos and pos[a] <= pos[b]
     )
     return order, backward
 
 
-def layering(nodes, adj, backward):
-    back = set(backward)
-    fwd = {v: [d for d in adj.get(v, frozenset()) if (v, d) not in back] for v in nodes}
+def intra_scc_suggestions(components, adj):
+    """Return deterministic heuristic edge suggestions, restricted to SCCs."""
+    suggestions = set()
+    for comp in components:
+        members = set(comp)
+        induced = {v: set(adj.get(v, ())) & members for v in comp}
+        _, backward = fas_order(members, induced)
+        suggestions.update(backward)
+    return sorted(suggestions)
+
+
+def layering(nodes, adj, components):
+    """Layer the SCC condensation DAG, preserving every inter-SCC edge."""
+    assigned = {v for comp in components for v in comp}
+    components = sorted([*components, *[[v] for v in sorted(nodes - assigned)]], key=lambda c: c[0])
+    component_of = {v: i for i, comp in enumerate(components) for v in comp}
+    successors = {i: set() for i in range(len(components))}
+    for a in nodes:
+        for b in adj.get(a, ()):
+            ca, cb = component_of[a], component_of[b]
+            if ca != cb:
+                successors[ca].add(cb)
     layers = {}
 
-    def depth(v, seen=frozenset()):
-        if v in layers:
-            return layers[v]
-        if v in seen:
-            return 0
-        successors = [d for d in fwd.get(v, ()) if d in nodes]
-        value = 0 if not successors else 1 + max(depth(d, seen | {v}) for d in successors)
-        layers[v] = value
-        return value
+    def depth(component):
+        if component not in layers:
+            children = successors[component]
+            layers[component] = 0 if not children else 1 + max(depth(c) for c in children)
+        return layers[component]
 
-    for v in sorted(nodes):
-        depth(v)
-    return layers, fwd
+    for i in range(len(components)):
+        depth(i)
+    return {v: layers[component_of[v]] for v in nodes}
 
 
 def communities(nodes, undirected):
@@ -181,11 +190,14 @@ def report(args):
     docs, owners, occurrences = load(args.index)
     types, fanin, fanout, _ = analyze(docs, owners, occurrences)
     coverage(docs, types, owners, fanout)
-    nodes, deps, rdeps = build_graph(fanout, fanin)
+    main_paths = {path for path in docs if path.startswith(MAIN)}
+    nodes, deps, rdeps = build_graph(fanout, fanin, main_paths)
     if not nodes:
         sys.exit("no first-party main-source dependency graph found in " + str(args.index))
 
-    print(f"main graph: {len(nodes)} nodes; {sum(len(ds) for ds in deps.values())} directed cross-file edges")
+    linked = {a for a, ds in deps.items() if ds} | {b for ds in deps.values() for b in ds}
+    print(f"main graph: {len(nodes)} indexed source files ({len(nodes - linked)} isolated); "
+          f"{sum(len(ds) for ds in deps.values())} directed cross-file edges; test files excluded")
 
     undirected = defaultdict(set)
     for a, ds in deps.items():
@@ -194,15 +206,9 @@ def report(args):
             undirected[b].add(a)
 
     components = sccs(nodes, deps)
-    order, backward = fas_order(nodes, deps)
+    cycle_set = set(intra_scc_suggestions(components, deps))
     scc_of = {v: i for i, comp in enumerate(components) for v in comp}
-    cycle_set = {
-        (a, b)
-        for a, b in backward
-        if a in scc_of and scc_of.get(a) == scc_of.get(b)
-    }
-    violations = [(a, b) for a, b in backward if (a, b) not in cycle_set]
-    layers, fwd = layering(nodes, deps, backward)
+    layers = layering(nodes, deps, components)
     comps, label = communities(nodes, undirected)
     q = modularity(nodes, undirected, label)
 
@@ -215,7 +221,7 @@ def report(args):
         )
 
     if args.mode in ("all", "cycles"):
-        print(f"== cycles: {len(components)} cyclic component(s); {len(cycle_set)} in-component edge(s) to cut ==")
+        print(f"== cycles: {len(components)} cyclic component(s); {len(cycle_set)} heuristic intra-component suggestion(s) ==")
         for i, comp in enumerate(components):
             names = ", ".join(short(c) for c in comp)
             print(f"  component {i} {{{names}}}")
@@ -225,29 +231,22 @@ def report(args):
             )
             for a, b in cuts[: args.top]:
                 print(
-                    f"    cut: {short(a)} -> {short(b)}   "
+                    f"    suggestion: {short(a)} -> {short(b)}   "
                     f"(blast: {blast(a)} dependents on {short(a)}, {blast(b)} on {short(b)})"
                 )
-        print("  reading: cut/invert the listed edges (or move the target below its dependent) to make each component acyclic")
+        print("  reading: heuristic intra-component suggestions only; inspect source semantics before changing dependencies")
 
     if args.mode in ("all", "layers"):
         tiers = defaultdict(list)
         for v, l in layers.items():
             tiers[l].append(v)
-        print(f"\n== layers: {len(tiers)}-level hierarchy once cycle edges are cut ==")
+        print(f"\n== layers: {len(tiers)}-level SCC condensation hierarchy ==")
         for level in sorted(tiers):
             members = sorted(tiers[level])
             shown = ", ".join(short(m) for m in members[:6])
             more = f" (+{len(members) - 6})" if len(members) > 6 else ""
             print(f"  L{level}: {shown}{more}")
-        ranked_v = sorted(violations, key=lambda e: (-(blast(e[0]) + blast(e[1])), e))
-        print(f"  upward non-cycle dependencies (layering violations): {len(ranked_v)}; top {min(args.top, len(ranked_v))}:")
-        for a, b in ranked_v[: args.top]:
-            print(
-                f"    {short(a)} -> {short(b)}   (blast: {blast(a)}/{blast(b)})"
-                f"  — move {short(b)} down, or invert the dependency"
-            )
-        print("  reading: L0 = depends on nothing (foundation); dependencies point strictly downward")
+        print("  all cross-component dependencies are preserved and point to a lower tier")
 
     if args.mode in ("all", "clusters"):
         print(f"\n== clusters: modularity Q={q:.3f}, {len(comps)} community(ies) ==")
@@ -256,7 +255,7 @@ def report(args):
             pkgs = Counter(package_of(f) for f in comp)
             if len(pkgs) > 1:
                 detail = ", ".join(f"{p}x{n}" for p, n in pkgs.most_common())
-                print(f"  cohesive cluster across packages: {detail}  (files: {len(comp)})")
+                print(f"  exploratory community across packages: {detail}  (files: {len(comp)})")
             for p in pkgs:
                 pkg_split[p].add(i)
         splits = [
@@ -265,7 +264,7 @@ def report(args):
             if len(cs) > 1
         ]
         for pkg, cs in splits[:6]:
-            print(f"  package '{pkg}' splits across {len(cs)} clusters — boundary candidate")
+            print(f"  package '{pkg}' spans {len(cs)} exploratory communities")
         if len(splits) > 6:
             print(f"  (+{len(splits) - 6} more split packages)")
 
