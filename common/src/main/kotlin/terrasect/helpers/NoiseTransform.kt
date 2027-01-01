@@ -1,6 +1,19 @@
 package terrasect.helpers
 
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+internal data class Bounds(@JvmField val min: Double, @JvmField val max: Double) {
+  fun union(other: Bounds) = Bounds(min(min, other.min), max(max, other.max))
+
+  companion object {
+    val FULL = Bounds(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY)
+
+    fun ordered(a: Double, b: Double): Bounds =
+      if (a.isNaN() || b.isNaN()) FULL else Bounds(min(a, b), max(a, b))
+  }
+}
 
 class NoiseTransform(val operations: List<Operation>) {
   private val ops: Array<Operation> = operations.toTypedArray()
@@ -65,6 +78,31 @@ class NoiseTransform(val operations: List<Operation>) {
     QUARTER_NEGATIVE,
     INVERT,
     SQUEEZE,
+  }
+
+  internal fun bounds(input: Bounds): Bounds {
+    var result = input
+    for (op in ops) {
+      result =
+        when (op) {
+          is Clamp, is Add, is Multiply, is Remap ->
+            Bounds.ordered(op.apply(result.min), op.apply(result.max))
+          is Map ->
+            when (op.type) {
+              MapType.ABS, MapType.SQUARE -> {
+                val ends = Bounds.ordered(op.apply(result.min), op.apply(result.max))
+                if (result.min <= 0.0 && result.max >= 0.0) Bounds(0.0, ends.max) else ends
+              }
+              MapType.INVERT ->
+                if (result.min <= 0.0 && result.max >= 0.0) Bounds.FULL
+                else Bounds.ordered(op.apply(result.min), op.apply(result.max))
+              MapType.SQUEEZE -> Bounds(-0.5, 0.5)
+              else -> Bounds.ordered(op.apply(result.min), op.apply(result.max))
+            }
+          else -> Bounds.FULL
+        }
+    }
+    return result
   }
 
   fun isEmpty(): Boolean = operations.isEmpty()

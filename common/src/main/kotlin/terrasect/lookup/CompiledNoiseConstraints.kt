@@ -4,6 +4,7 @@ import java.util.IdentityHashMap
 import terrasect.definition.NoiseConstraints
 import terrasect.definition.Region
 import terrasect.handler.NoiseLogger
+import terrasect.helpers.Bounds
 import terrasect.helpers.NoiseTransform
 
 private val log = NoiseLogger.registry
@@ -12,6 +13,24 @@ class ResolvedNoise(@JvmField val transform: NoiseTransform, @JvmField val blend
 
 class NoiseBinding(private val table: IdentityHashMap<Region, ResolvedNoise>) {
   fun get(region: Region): ResolvedNoise? = table[region]
+
+  @JvmName("bounds")
+  internal fun bounds(input: Bounds): Bounds {
+    var result = input
+    for (resolved in table.values) {
+      val transformed = resolved.transform.bounds(input)
+      result = result.union(transformed)
+      if (resolved.blendWidth <= 0f) continue
+      val difference = Bounds.ordered(transformed.min - input.max, transformed.max - input.min)
+      val blended =
+        Bounds.ordered(
+          Math.nextDown(input.min + minOf(0.0, Math.nextDown(difference.min))),
+          Math.nextUp(input.max + maxOf(0.0, Math.nextUp(difference.max))),
+        )
+      result = result.union(blended)
+    }
+    return result
+  }
 }
 
 class CompiledNoiseRegistry

@@ -13,6 +13,7 @@ public final class ChunkDensityFunction implements DensityFunction {
   public final NoiseBinding binding;
   public final ChunkContext chunk;
   public final int scale;
+  private final Bounds bounds;
 
   public ChunkDensityFunction(
       DensityFunction wrapped, NoiseBinding binding, ChunkContext chunk, int scale) {
@@ -20,6 +21,8 @@ public final class ChunkDensityFunction implements DensityFunction {
     this.binding = binding;
     this.chunk = chunk;
     this.scale = scale;
+    this.bounds =
+        binding.bounds(Bounds.Companion.ordered(wrapped.minValue(), wrapped.maxValue()));
   }
 
   // Region rarely changes between adjacent samples, so remember the last resolution to skip the
@@ -97,12 +100,12 @@ public final class ChunkDensityFunction implements DensityFunction {
 
   @Override
   public double minValue() {
-    return wrapped.minValue();
+    return bounds.min;
   }
 
   @Override
   public double maxValue() {
-    return wrapped.maxValue();
+    return bounds.max;
   }
 
   @Override
