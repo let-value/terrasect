@@ -1,4 +1,4 @@
-# Optional event slice
+# Bounded event slice
 
 This offline diagnostic folds a Cfg JSON graph around entry, virtual exit and
 blocks matching the repeated `--anchor` event regular expressions. Each regex

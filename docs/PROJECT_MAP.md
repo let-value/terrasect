@@ -25,7 +25,7 @@ terrasect/
 ├── versions/                      # Stonecutter-generated per-version projects — git-ignored, do not edit directly
 ├── compose.yaml                   # code-intelligence toolbox: scip-java indexer
 ├── config/detekt/                 # detekt rule overrides + frozen findings baseline (quality gate)
-├── tools/scip/                    # SCIP index wrapper + query-CLI installer + insights & shape solver (see docs/CODE_INTELLIGENCE.md)
+├── tools/scip/                    # SCIP index wrapper + query-CLI installer + bounded context and SCC query (see docs/CODE_INTELLIGENCE.md)
 ├── tools/crux/                    # Crux installer + MCP ask helper (agent navigation layer)
 ├── settings.gradle.kts            # Stonecutter version matrix + module declarations
 ├── stonecutter.properties.toml    # Per-version dependency coordinates

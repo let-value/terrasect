@@ -1,4 +1,4 @@
-# Optional bytecode navigation
+# JVM bytecode graph navigation
 
 These offline, standalone ASM 9.10.1 tools complement the source index in
 [Code intelligence](../../docs/CODE_INTELLIGENCE.md). They never affect the mod
@@ -105,8 +105,8 @@ Read each issue for its current question before applying a recipe; issue #82 is
 historical, so preserve that context rather than presenting its old observations
 as current status.
 
-1. For source questions, search with `rg`, then use the SCIP/Crux source-index
-   recipes in Code intelligence; report static references and index coverage.
+1. For source questions, use the [source graph skill](../../.agents/skills/terrasect-source-graph/SKILL.md);
+   report static references and index coverage.
 2. For constructor or method callers, run CallSites on the exact vanilla jar
    and descriptor. Compare candidate classes using `javap -c -p -s`. ArchUnit
    can independently check architectural relationships when already available,

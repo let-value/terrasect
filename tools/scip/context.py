@@ -242,7 +242,7 @@ def main():
             raise ValueError("no in-scope common documents")
     except (OSError, ValueError, UnicodeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Could not read SCIP index {args.index}: {error}")
-    print("PROTOTYPE: optional cross-file impact aid; common main/test only; no E2E index coverage. Absence is not proof.")
+    print("Scoped source context: common main/test only; no E2E index coverage. Absence is not proof.")
     for part in ("main", "test"):
         prefix = f"common/src/{part}/"
         expected = {p.relative_to(ROOT).as_posix() for base in (ROOT / prefix / 'kotlin', ROOT / prefix / 'java')

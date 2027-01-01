@@ -22,31 +22,13 @@ def document(path, definitions=(), mentions=()):
 
 
 class GraphTest(unittest.TestCase):
-    def test_scc_local_suggestions_preserve_bridge_and_layer_dag(self):
+    def test_sccs_exclude_bridge_and_preserve_members(self):
         nodes = {"a", "b", "c", "d"}
         adj = {"a": {"b", "c"}, "b": {"a"}, "c": {"d"}, "d": {"c"}}
-        components = shape.sccs(nodes, adj)
-        self.assertEqual(components, [["a", "b"], ["c", "d"]])
-        cuts = shape.intra_scc_suggestions(components, adj)
-        self.assertTrue(cuts)
-        self.assertTrue(all(any(a in component and b in component for component in components)
-                            for a, b in cuts))
-        self.assertNotIn(("a", "c"), cuts)
-        residual = {v: set(adj.get(v, ())) - {b for a, b in cuts if a == v} for v in nodes}
-        self.assertEqual(shape.sccs(nodes, residual), [])
-        layers = shape.layering(nodes, adj, components)
-        self.assertLess(layers["c"], layers["a"])
-        self.assertEqual(layers["a"], layers["b"])
-        self.assertEqual(layers["c"], layers["d"])
+        self.assertEqual(shape.sccs(nodes, adj), [["a", "b"], ["c", "d"]])
 
-    def test_dag_and_isolated_node_layering(self):
-        nodes = {"base", "top", "alone"}
-        adj = {"top": {"base"}}
-        components = shape.sccs(nodes, adj)
-        self.assertEqual(components, [])
-        layers = shape.layering(nodes, adj, [["alone"], ["base"], ["top"]])
-        self.assertEqual(layers, {"alone": 0, "base": 0, "top": 1})
-        self.assertEqual(shape.intra_scc_suggestions(components, adj), [])
+    def test_dag_and_isolated_nodes_have_no_cycles(self):
+        self.assertEqual(shape.sccs({"base", "top", "alone"}, {"top": {"base"}}), [])
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -75,7 +57,7 @@ class GraphTest(unittest.TestCase):
         self.assertNotIn(self.missing, owners)
         self.assertEqual(dict(fanout), {MAIN + "Use.kt": {target}, TEST + "UseTest.kt": {target}})
         self.assertEqual(fanin[target], {MAIN + "Use.kt", TEST + "UseTest.kt"})
-        nodes, deps, _ = shape.build_graph(fanout, fanin)
+        nodes, deps = shape.build_graph(fanout)
         self.assertEqual(nodes, {MAIN + "Use.kt", target})
         self.assertEqual(deps[MAIN + "Use.kt"], {target})
         self.assertEqual(dead, [])
@@ -123,8 +105,8 @@ class GraphTest(unittest.TestCase):
             self.assertIn("other loaders, generated sources outside this scope, and unindexed code are excluded", result)
 
     def test_cli_modes_deterministic(self):
-        for script, modes in (("insights.py", ("all", "hubs", "seams", "cycles", "dead")),
-                              ("shape.py", ("all", "hubs", "cycles", "layers", "clusters"))):
+        for script, modes in (("insights.py", ("all", "hubs", "seams", "dead")),
+                              ("shape.py", ("cycles",))):
             for mode in modes:
                 outputs = []
                 for seed in ("1", "2"):

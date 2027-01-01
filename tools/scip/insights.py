@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural insights from SCIP document definitions and type occurrences.
+"""Shared SCIP type graph and exploratory human diagnostics.
 
 Cross-file mentions are evidence of dependencies, not proof of calls or unused code.
 """
@@ -132,11 +132,6 @@ def report(type_symbols, fanin, fanout, dead, top):
     print("\n== seams: highest fan-out (most dependencies) ==")
     for path, deps in sorted(fanout.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:top]:
         print(f"  {len(deps):3d} deps | {path}")
-    mutual = sorted({(a, b) for a, deps in fanout.items() for b in deps
-                     if a in fanout.get(b, ()) and a < b})
-    print(f"\n== cycles: mutual file dependencies ({len(mutual)}) ==")
-    for a, b in mutual[:top]:
-        print(f"  {a}\n  <-> {b}")
     print(f"\n== dead: first-party types with zero cross-file mentions ({len(dead)} candidates) ==")
     print("   (test sources, companions, mixins, and containers with referenced nested members filtered out; not proof of unused code)")
     for name, where in dead[:top]:
@@ -145,7 +140,7 @@ def report(type_symbols, fanin, fanout, dead, top):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", nargs="?", default="all", choices=["hubs", "seams", "cycles", "dead", "all"])
+    parser.add_argument("mode", nargs="?", default="all", choices=["hubs", "seams", "dead", "all"])
     parser.add_argument("--index", type=Path, default=Path("index.scip"))
     parser.add_argument("--top", type=int, default=10)
     args = parser.parse_args()
@@ -158,11 +153,6 @@ def main():
         data = fanin if args.mode == "hubs" else fanout
         for path, related in sorted(data.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:args.top]:
             print(f"{len(related)}\t{path}")
-    elif args.mode == "cycles":
-        mutual = sorted({(a, b) for a, deps in fanout.items() for b in deps
-                         if a in fanout.get(b, ()) and a < b})
-        for a, b in mutual[:args.top]:
-            print(f"{a}\t<->\t{b}")
     else:
         for name, where in dead[:args.top]:
             print(f"{name}\t{where}")
