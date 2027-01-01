@@ -21,8 +21,7 @@ public final class ChunkDensityFunction implements DensityFunction {
     this.binding = binding;
     this.chunk = chunk;
     this.scale = scale;
-    this.bounds =
-        binding.bounds(Bounds.Companion.ordered(wrapped.minValue(), wrapped.maxValue()));
+    this.bounds = binding.bounds(Bounds.Companion.ordered(wrapped.minValue(), wrapped.maxValue()));
   }
 
   // Region rarely changes between adjacent samples, so remember the last resolution to skip the

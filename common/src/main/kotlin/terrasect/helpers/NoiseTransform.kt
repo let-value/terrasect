@@ -85,11 +85,14 @@ class NoiseTransform(val operations: List<Operation>) {
     for (op in ops) {
       result =
         when (op) {
-          is Clamp, is Add, is Multiply, is Remap ->
-            Bounds.ordered(op.apply(result.min), op.apply(result.max))
+          is Clamp,
+          is Add,
+          is Multiply,
+          is Remap -> Bounds.ordered(op.apply(result.min), op.apply(result.max))
           is Map ->
             when (op.type) {
-              MapType.ABS, MapType.SQUARE -> {
+              MapType.ABS,
+              MapType.SQUARE -> {
                 val ends = Bounds.ordered(op.apply(result.min), op.apply(result.max))
                 if (result.min <= 0.0 && result.max >= 0.0) Bounds(0.0, ends.max) else ends
               }

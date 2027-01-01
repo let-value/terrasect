@@ -26,10 +26,7 @@ class NoiseConstraintsBuilderTest {
   fun `buildTree inherits omitted width and preserves explicit default`() {
     val registry = RegionRegistry()
     registry.region("parent").noise { blendWidth(48f) }
-    registry
-      .region("inherited")
-      .noise { densityFunction("depth") { it.add(1.0) } }
-      .parent("parent")
+    registry.region("inherited").noise { densityFunction("depth") { it.add(1.0) } }.parent("parent")
     registry
       .region("default")
       .noise { blendWidth(NoiseConstraints.DEFAULT_BLEND_WIDTH) }

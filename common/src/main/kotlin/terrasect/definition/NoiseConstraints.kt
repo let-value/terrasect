@@ -17,9 +17,9 @@ class NoiseConstraints(
 
   fun resolveTransform(key: String): NoiseTransform? {
     val path = key.substringAfter(':')
-    return sequenceOf(key, path, path.substringAfterLast('/'))
-      .distinct()
-      .firstNotNullOfOrNull { densityFunctions[it] ?: noises[it] }
+    return sequenceOf(key, path, path.substringAfterLast('/')).distinct().firstNotNullOfOrNull {
+      densityFunctions[it] ?: noises[it]
+    }
   }
 
   class Builder {
