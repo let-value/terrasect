@@ -8,11 +8,18 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.commands.CommandSource
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.levelgen.structure.Structure
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement
+import net.minecraft.world.phys.Vec3
 import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -81,13 +88,15 @@ private fun registerPresets() {
 @Suppress("UnstableApiUsage")
 object ForcedStructureGameTest : FabricClientGameTest {
   override fun runTest(context: ClientGameTestContext) {
-    if (!GameTestFilter.shouldRun(this::class)) return
+    val full = GameTestFilter.shouldRun(this::class)
+    if (!full && !GameTestFilter.shouldRun(SmokeGameTest::class)) return
+    val previousPreset = PresetRegistry.forcePresetId
     registerPresets()
     try {
       runScenario(context, FORCED_PRESET, expectDenseOutside = false, "forced_village")
-      runScenario(context, DENSE_PRESET, expectDenseOutside = true, "forced_village_dense")
+      if (full) runScenario(context, DENSE_PRESET, expectDenseOutside = true, "forced_village_dense")
     } finally {
-      PresetRegistry.forcePresetId = null
+      PresetRegistry.forcePresetId = previousPreset
       PresetRegistry.presets.remove(FORCED_PRESET)
       PresetRegistry.presets.remove(DENSE_PRESET)
     }
@@ -121,6 +130,7 @@ object ForcedStructureGameTest : FabricClientGameTest {
           siteRadius = site.radius
         }
       )
+      if (!GameTestFilter.shouldRun(this::class)) return
       game.server.runOnServer(
         FailableConsumer<MinecraftServer, Exception> { server ->
           server.commands.performPrefixedCommand(
@@ -204,7 +214,7 @@ object ForcedStructureGameTest : FabricClientGameTest {
     )
 
     val structureRegistry = server.registryAccess().lookupOrThrow(Registries.STRUCTURE)
-    val structure =
+    val structureHolder =
       structureRegistry
         .listElements()
         .filter { h ->
@@ -212,7 +222,7 @@ object ForcedStructureGameTest : FabricClientGameTest {
         }
         .findFirst()
         .orElseThrow()
-        .value()
+    val structure = structureHolder.value()
 
     val originChunk = level.getChunk(site.chunkX, site.chunkZ, ChunkStatus.STRUCTURE_STARTS, true)!!
     val forcedStart = originChunk.getStartForStructure(structure)
@@ -222,6 +232,13 @@ object ForcedStructureGameTest : FabricClientGameTest {
         "$FORCED_ID StructureStart",
     )
     assertTrue(forcedStart!!.isValid, "[$presetId] forced StructureStart must be valid")
+    if (presetId == FORCED_PRESET) {
+      val actualChunk = forcedStart.chunkPos
+      assertEquals(ChunkPos(site.chunkX, site.chunkZ), actualChunk, "forced start must match the planned chunk")
+      auditLocateCommand(server, ctx, site, actualChunk)
+      auditVanillaLocate(server, site, actualChunk, structureHolder)
+    }
+    if (!GameTestFilter.shouldRun(this::class)) return site
 
     val extraStarts = mutableListOf<String>()
     val radiusSq = site.radius.toDouble() * site.radius.toDouble()
@@ -304,4 +321,74 @@ object ForcedStructureGameTest : FabricClientGameTest {
     return site
   }
 }
+
+private fun auditLocateCommand(
+  server: MinecraftServer,
+  context: DimensionContext,
+  site: ForcedSite,
+  actualChunk: ChunkPos,
+) {
+  val selector = ".overworld_root"
+  val messages = mutableListOf<String>()
+  val receiver = object : CommandSource {
+    override fun sendSystemMessage(message: Component) {
+      messages += message.string
+    }
+    override fun acceptsSuccess() = true
+    override fun acceptsFailure() = true
+    override fun shouldInformAdmins() = false
+  }
+  val source = server.createCommandSourceStack()
+    .withLevel(server.overworld())
+    .withPosition(Vec3(site.blockX.toDouble(), 64.0, site.blockZ.toDouble()))
+    .withSource(receiver)
+  val result = context.query(selector, site.blockX, site.blockZ)
+  val commandResult = server.commands.dispatcher.execute("ts locate $selector", source)
+  val coordinates = Regex("""center=\((-?\d+),\s*(-?\d+)\)""").find(messages.joinToString())
+    ?.destructured?.let { (x, z) -> x.toInt() to z.toInt() }
+  val commandChunk = coordinates?.let { (x, z) -> ChunkPos(x shr 4, z shr 4) }
+  log.info(
+    "locate audit: site=({}, {}) actualStartChunk={} regionCenter=({}, {}) return={} output={} " +
+      "outputCoords={} matchesSite={} matchesStartChunk={}",
+    site.blockX, site.blockZ, actualChunk, result?.centerX, result?.centerZ, commandResult, messages,
+    coordinates, coordinates == (site.blockX to site.blockZ), commandChunk == actualChunk,
+  )
+  assertEquals(1, commandResult, "forced region locate command must execute")
+  assertTrue(messages.isNotEmpty(), "forced region locate command must return a message")
+}
+
+private fun auditVanillaLocate(
+  server: MinecraftServer,
+  site: ForcedSite,
+  actualChunk: ChunkPos,
+  holder: Holder<Structure>,
+) {
+  val level = server.overworld()
+  val state = level.chunkSource.generatorState
+  val placements = state.getPlacementsForStructure(holder)
+  val spread = placements.filterIsInstance<RandomSpreadStructurePlacement>()
+  if (spread.isEmpty() || spread.size != placements.size) {
+    log.info("vanilla locate audit inconclusive: placements={}", placements.map { it.javaClass.simpleName })
+    return
+  }
+  val candidates = spread.map { it.getPotentialStructureChunk(state.levelSeed, site.chunkX, site.chunkZ) }
+  val actualPositions = spread.map { it.getLocatePos(actualChunk) }
+  log.info(
+    "vanilla locate audit: startChunk={} candidateChunks={} expectedPositions={}",
+    actualChunk, candidates, actualPositions,
+  )
+  if (actualChunk in candidates) {
+    log.info("vanilla locate audit inconclusive: forced start overlaps a random-spread candidate")
+    return
+  }
+  val found = level.chunkSource.generator.findNearestMapStructure(
+    level, HolderSet.direct(listOf(holder)), BlockPos(site.blockX, 64, site.blockZ), 1, false,
+  )
+  log.info(
+    "vanilla locate audit off-grid: found={} returnedHolder={} matchesHolder={} matchesStartPosition={}",
+    found?.first, found?.second?.unwrapKey()?.orElse(null), found?.second == holder,
+    found?.first?.let { it in actualPositions } ?: false,
+  )
+}
+
 //?}
