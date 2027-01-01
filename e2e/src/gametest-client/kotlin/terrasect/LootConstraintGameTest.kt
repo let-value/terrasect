@@ -3,18 +3,25 @@ package terrasect.gametest
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.core.registries.Registries
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.entity.EntitySpawnReason
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.Items
 import net.minecraft.world.level.storage.loot.BuiltInLootTables
 import net.minecraft.world.level.storage.loot.LootParams
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams
 import net.minecraft.world.phys.Vec3
 import org.apache.commons.lang3.function.FailableConsumer
+import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
+import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.generation.DimensionContext
 import terrasect.instrumentation.InMemoryBackend
 import terrasect.instrumentation.Instr
 import terrasect.instrumentation.MetricsBackend
@@ -68,15 +75,71 @@ private fun lootAppliedCount(): Long =
     }
     .sumOf { it.value }
 
-// Rolls the vanilla simple_dungeon loot table directly through LootTable.getRandomItems — the
-// exact method LootTableMixin injects into — so this exercises the real filter path without
-// depending on natural structure generation or container-open timing.
+private data class LootRolls(
+  val dungeonItems: Int,
+  val dungeonApplied: Long,
+  val deathItems: Int,
+  val deathApplied: Long,
+)
+
+private fun rollCowDeathLoot(server: MinecraftServer, presetId: String?): Int {
+  val level = server.overworld()
+  val dimension = DimensionContext.get("minecraft:overworld")
+  if (presetId == BLOCK_ALL_PRESET) {
+    val active = checkNotNull(dimension)
+    val region = active.traverser.traverse(8, 8, active.cache).region
+    check(region === active.root && !checkNotNull(active.lootLookup).allowDrop(region, Items.BEEF))
+  } else {
+    check(dimension == null)
+  }
+  val cowType =
+    server
+      .registryAccess()
+      .lookupOrThrow(Registries.ENTITY_TYPE)
+      .listElements()
+      .filter { ResourceKeyCompat.getKeyId(it.key()) == "minecraft:cow" }
+      .findFirst()
+      .orElseThrow()
+      .value()
+  val cow = checkNotNull(cowType.create(level, EntitySpawnReason.COMMAND)) as LivingEntity
+  cow.setPos(8.0, 60.0, 8.0)
+  val table = cow.getLootTable().orElseThrow()
+  check(ResourceKeyCompat.getKeyId(table) == "minecraft:entities/cow")
+  var items = 0
+  // Use the ordinary death-loot overload and collect its consumer output without spawning a mob.
+  cow.dropFromLootTable(level, cow.damageSources().generic(), false, table) { items += it.count }
+  return items
+}
+
+private fun rollWorldLoot(server: MinecraftServer, presetId: String?): LootRolls {
+  val level = server.overworld()
+  val lootTable = server.reloadableRegistries().getLootTable(BuiltInLootTables.SIMPLE_DUNGEON)
+  val params =
+    LootParams.Builder(level)
+      .withParameter(LootContextParams.ORIGIN, Vec3(8.0, 60.0, 8.0))
+      .create(LootContextParamSets.CHEST)
+  val beforeDungeon = lootAppliedCount()
+  var dungeonItems = 0
+  for (i in 0 until ROLL_COUNT) {
+    val items = lootTable.getRandomItems(params, SEED.hashCode().toLong() + i)
+    dungeonItems += items.sumOf { it.count }
+  }
+  val beforeDeath = lootAppliedCount()
+  val deathItems = rollCowDeathLoot(server, presetId)
+  return LootRolls(
+    dungeonItems,
+    beforeDeath - beforeDungeon,
+    deathItems,
+    lootAppliedCount() - beforeDeath,
+  )
+}
+
 @Suppress("UnstableApiUsage")
-private fun rollDungeonLoot(
+private fun rollLoot(
   context: ClientGameTestContext,
   presetId: String?,
   scenarioName: String,
-): Int {
+): LootRolls {
   val originalPresetId = PresetRegistry.forcePresetId
   PresetRegistry.forcePresetId = presetId
 
@@ -91,29 +154,23 @@ private fun rollDungeonLoot(
       .create()
 
   try {
-    var totalItems = 0
+    lateinit var rolls: LootRolls
     game.server.runOnServer(
       FailableConsumer<MinecraftServer, Exception> { server ->
-        val level = server.overworld()
-        val lootTable = server.reloadableRegistries().getLootTable(BuiltInLootTables.SIMPLE_DUNGEON)
-        val params =
-          LootParams.Builder(level)
-            .withParameter(LootContextParams.ORIGIN, Vec3(8.0, 60.0, 8.0))
-            .create(LootContextParamSets.CHEST)
-        for (i in 0 until ROLL_COUNT) {
-          val items = lootTable.getRandomItems(params, SEED.hashCode().toLong() + i)
-          totalItems += items.sumOf { it.count }
-        }
+        rolls = rollWorldLoot(server, presetId)
       }
     )
     log.info(
-      "[{}] preset={} totalItems={} over {} rolls",
+      "[{}] preset={} dungeonItems={} over {} rolls dungeonApplied={} cowDeathItems={} deathApplied={}",
       scenarioName,
       presetId,
-      totalItems,
+      rolls.dungeonItems,
       ROLL_COUNT,
+      rolls.dungeonApplied,
+      rolls.deathItems,
+      rolls.deathApplied,
     )
-    return totalItems
+    return rolls
   } finally {
     game.close()
     PresetRegistry.forcePresetId = originalPresetId
@@ -134,13 +191,14 @@ object LootConstraintBlockAllGameTest : FabricClientGameTest {
     val previousBackend = enableLootInstrumentation()
 
     try {
-      val vanillaItems = rollDungeonLoot(context, DISABLED_PRESET, "vanilla")
+      val vanilla = rollLoot(context, DISABLED_PRESET, "vanilla")
 
       Instr.reset()
       registerBlockAllPreset()
-      val constrainedItems = rollDungeonLoot(context, BLOCK_ALL_PRESET, "block_all")
-
-      val appliedCount = lootAppliedCount()
+      val constrained = rollLoot(context, BLOCK_ALL_PRESET, "block_all")
+      val vanillaItems = vanilla.dungeonItems
+      val constrainedItems = constrained.dungeonItems
+      val appliedCount = constrained.dungeonApplied
 
       log.info(
         "[block_all] summary: vanilla_items={} constrained_items={} LOOT_APPLIED={}",
@@ -164,6 +222,17 @@ object LootConstraintBlockAllGameTest : FabricClientGameTest {
         constrainedItems,
         "[block_all] blockMods(minecraft) on Region.loot must suppress every vanilla-namespaced " +
           "loot item; found $constrainedItems item(s) across $ROLL_COUNT rolls.",
+      )
+      assertTrue(vanilla.deathItems > 0, "vanilla cow death loot must produce items")
+      assertAll(
+        {
+          assertEquals(
+            0,
+            constrained.deathItems,
+            "block-all must suppress cow death consumer output",
+          )
+        },
+        { assertTrue(constrained.deathApplied > 0, "cow death route must apply loot constraints") },
       )
       log.info("loot constraints: OK — vanilla loot was suppressed")
     } finally {
