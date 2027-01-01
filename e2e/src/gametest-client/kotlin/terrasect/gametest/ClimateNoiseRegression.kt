@@ -73,15 +73,7 @@ private fun sampleClimate(
 ): Long {
   val level = server.overworld()
   val random = level.chunkSource.randomState()
-  val generator = level.chunkSource.generator as NoiseBasedChunkGenerator
-  val settings = generator.generatorSettings().value()
-  val pickerField = NoiseBasedChunkGenerator::class.java.getDeclaredField("globalFluidPicker")
-  pickerField.isAccessible = true
-  val picker = (pickerField.get(generator) as Supplier<*>).get() as Aquifer.FluidPicker
-  val markerClass = Class.forName("net.minecraft.world.level.levelgen.DensityFunctions\$BeardifierMarker")
-  val marker = markerClass.enumConstants.single() as DensityFunctions.BeardifierOrMarker
-  val contextField = ChunkAccess::class.java.getDeclaredField("terrasect\$context")
-  contextField.isAccessible = true
+  val settings = (level.chunkSource.generator as NoiseBasedChunkGenerator).generatorSettings().value()
   val samplerMethod =
     NoiseChunk::class.java.getDeclaredMethod("cachedClimateSampler", NoiseRouter::class.java, List::class.java)
   samplerMethod.isAccessible = true
@@ -106,14 +98,31 @@ private fun sampleClimate(
     regions = Array(width * height) { region }
     distances = FloatArray(width * height) { -1f }
   }
+  val chunk = detachedNoiseChunk(server, local)
+  val sampler = samplerMethod.invoke(chunk, router, settings.spawnTarget()) as Climate.Sampler
+  check((sampler as ClimateSamplerExtender).`terrasect$getNoiseChunk`() === chunk)
+  return sampler.sample(2, 16, 2).continentalness().toLong()
+}
+
+internal fun detachedNoiseChunk(server: MinecraftServer, local: ChunkContext): NoiseChunk {
+  val level = server.overworld()
+  val random = level.chunkSource.randomState()
+  val generator = level.chunkSource.generator as NoiseBasedChunkGenerator
+  val settings = generator.generatorSettings().value()
+  val pickerField = NoiseBasedChunkGenerator::class.java.getDeclaredField("globalFluidPicker")
+  pickerField.isAccessible = true
+  val picker = (pickerField.get(generator) as Supplier<*>).get() as Aquifer.FluidPicker
+  val markerClass = Class.forName("net.minecraft.world.level.levelgen.DensityFunctions\$BeardifierMarker")
+  val marker = markerClass.enumConstants.single() as DensityFunctions.BeardifierOrMarker
+  val contextField = ChunkAccess::class.java.getDeclaredField("terrasect\$context")
+  contextField.isAccessible = true
+
   val detached = LevelChunk(level, level.getChunk(0, 0).pos)
   contextField.set(detached, local)
   check((detached as ChunkAccessExtender).`terrasect$getContext`() === local)
   val chunk = NoiseChunk.forChunk(detached, random, marker, settings, picker, Blender.empty())
   check((chunk as NoiseChunkExtender).`terrasect$getChunk`().`terrasect$getContext`() === local)
-  val sampler = samplerMethod.invoke(chunk, router, settings.spawnTarget()) as Climate.Sampler
-  check((sampler as ClimateSamplerExtender).`terrasect$getNoiseChunk`() === chunk)
-  return sampler.sample(2, 16, 2).continentalness().toLong()
+  return chunk
 }
 
 private fun erosionAsContinents(router: NoiseRouter): NoiseRouter {
