@@ -109,8 +109,7 @@ private constructor(
         hasher.hashLong(instanceHash xor seed),
         step.sdf,
         spec.budgets,
-        step.centerX,
-        step.centerZ,
+        step.centerX to step.centerZ,
         step.traverser.offsetX to step.traverser.offsetZ,
       )
     }
