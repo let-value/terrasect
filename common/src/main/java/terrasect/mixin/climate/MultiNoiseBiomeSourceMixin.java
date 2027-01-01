@@ -1,5 +1,7 @@
 package terrasect.mixin.climate;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -11,8 +13,8 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import terrasect.compat.BiomeQueryContext;
 import terrasect.extender.ChunkAccessExtender;
 import terrasect.extender.ClimateParameterListExtender;
 import terrasect.extender.ClimateSamplerExtender;
@@ -47,10 +49,6 @@ public abstract class MultiNoiseBiomeSourceMixin implements MultiNoiseBiomeSourc
     this.terrasect$dimensionContext = context;
     if (context == null) {
       this.terrasect$positionalLookup = false;
-      if (this.terrasect$parameterList != null) {
-        ((ClimateParameterListExtender) (Object) this.terrasect$parameterList)
-            .terrasect$clearQueryContext();
-      }
       return;
     }
     this.terrasect$parameterList = this.terrasect$getParameterList();
@@ -59,19 +57,23 @@ public abstract class MultiNoiseBiomeSourceMixin implements MultiNoiseBiomeSourc
             .terrasect$hasPositionalLookup();
   }
 
-  @ModifyVariable(
+  @WrapMethod(
       method =
-          "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;",
-      at = @At("HEAD"),
-      argsOnly = true,
-      require = 0)
-  private Climate.Sampler terrasect$beginBiomeQuery(Climate.Sampler sampler) {
-    if (this.terrasect$positionalLookup) {
-      ((ClimateParameterListExtender) (Object) this.terrasect$parameterList)
-          .terrasect$setQueryContext(
-              this.terrasect$dimensionContext, terrasect$getChunkContext(sampler));
+          "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;")
+  private Holder<Biome> terrasect$withBiomeQuery(
+      int x, int y, int z, Climate.Sampler sampler, Operation<Holder<Biome>> original) {
+    var context = this.terrasect$positionalLookup ? this.terrasect$dimensionContext : null;
+    if (context == null && !BiomeQueryContext.QUERIES.hasFrame()) {
+      return original.call(x, y, z, sampler);
     }
-    return sampler;
+    return BiomeQueryContext.QUERIES.run(
+        this.terrasect$parameterList,
+        context,
+        context == null ? null : terrasect$getChunkContext(sampler),
+        x,
+        y,
+        z,
+        () -> original.call(x, y, z, sampler));
   }
 
   @Redirect(
@@ -95,8 +97,6 @@ public abstract class MultiNoiseBiomeSourceMixin implements MultiNoiseBiomeSourc
     }
     var base = self.getNoiseBiome(targetPoint);
     if (this.terrasect$positionalLookup) {
-      ((ClimateParameterListExtender) (Object) this.terrasect$parameterList)
-          .terrasect$clearQueryContext();
       return base;
     }
     return BiomeHandler.selectBiome(
