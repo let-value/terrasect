@@ -170,6 +170,40 @@ tools/crux/ask.sh scip_map '{"names":["Traverser"]}'
 tools/crux/ask.sh scip_callers '{"name":"floodBounds","depth":2}'
 tools/crux/ask.sh scip_dead '{"path_prefix":"common/","limit":30}'
 tools/crux/ask.sh scip_architecture '{"scope":"common/src/main/kotlin/terrasect/definition","direction":"incoming"}'
+tools/crux/ask.sh --list                 # actual tool names, schemas, required/optional args
+```
+
+`ask.sh --help` is the same schema listing. The wrapper gets it from Crux's
+MCP `tools/list`, marks required arguments with `*`, optional arguments with
+`?`, and shows effective wrapper defaults. `project_root` is injected; don't pass it.
+Initial `scip_map`, `scip_find`, and `scip_callers` requests are bounded to 5
+references, 10 candidates, depth 1 / 10 callers, and 10 `scip_refs` results.
+Supply `ref_limit`, `limit`, `depth`, and `offset` explicitly to widen or page results.
+The wrapper reports RPC errors, tool errors, missing replies, and process
+failures with a nonzero exit status.
+
+Useful first queries: `scip_find` searches symbol names (for example
+`tools/crux/ask.sh scip_find '{"name":"Traverser"}'`); `scip_map` maps one
+or more names and shows bounded references (for example
+`tools/crux/ask.sh scip_map '{"names":["Traverser"]}'`); `scip_callers`
+shows callers with an explicit depth and result limit (for example
+`tools/crux/ask.sh scip_callers '{"name":"floodBounds","depth":2,"limit":20}'`).
+Help/list uses Crux directly and works before an index is built; queries
+require root `index.scip`, which is copied into `.scip-nav/` by content before
+the server runs.
+
+Agent workflow: use `rg`/lexical search first for text or an unindexed file
+(for example E2E tests). For indexed runtime code, seed graph queries from a
+known symbol found in source, then use `scip_find`/`scip_map`/`scip_callers`
+with the exact symbol name and a small bound. Check the returned file and line
+against source before editing; expand limits or page with `offset` only when
+the answer needs more evidence. SCIP references and callers are static index
+relationships, not proof of dynamic dispatch or runtime calls.
+
+Fast protocol checks (no index, service, or installed dependency required):
+
+```sh
+python3 -m unittest tools/crux/test_ask.py
 ```
 
 For humans: `crux architecture . --index index.scip --output .crux/architecture`
