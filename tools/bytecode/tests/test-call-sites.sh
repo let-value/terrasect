@@ -11,11 +11,11 @@ else
   java=java
   javac=javac
 fi
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/classes"
-"$javac" -g -d "$work/classes" "$root/tools/bytecode/fixture/Fixture.java"
+"$javac" -g -d "$work/classes" "$root/tests/fixtures/CallSitesFixture.java"
 {
   echo 'class ManyTarget { ManyTarget() {} }'
   echo 'class ManyCaller {'
@@ -25,17 +25,17 @@ mkdir -p "$work/classes"
 "$javac" -g -d "$work/classes" "$work/Many.java"
 
 run() {
-  "$java" --class-path "$asm" "$root/tools/bytecode/CallSites.java" "$@"
+  "$java" --class-path "$asm" "$root/CallSites.java" "$@"
 }
 all=$(run "$work/classes" FixtureTarget '<init>' --all-descriptors --handles)
 grep -q 'targetOwnerCoverage=owner-in-scan declaredDescriptors=.*(I)V' <<<"$all"
 grep -q 'targetDescriptor=()V' <<<"$all"
 grep -q 'targetDescriptor=(I)V' <<<"$all"
 grep -q 'potential handle, not direct call' <<<"$all"
-grep -q 'source=Fixture.java line=' <<<"$all"
-same_line=$(grep 'targetDescriptor=()V.*source=Fixture.java line=13' <<<"$all" | wc -l | tr -d ' ')
+grep -q 'source=CallSitesFixture.java line=' <<<"$all"
+same_line=$(grep 'targetDescriptor=()V.*source=CallSitesFixture.java line=13' <<<"$all" | wc -l | tr -d ' ')
 [[ "$same_line" == 2 ]]
-ordinals=$(grep 'targetDescriptor=()V.*source=Fixture.java line=13' <<<"$all" | sed -E 's/.* insn=([0-9]+).*/\1/' | sort -u | wc -l | tr -d ' ')
+ordinals=$(grep 'targetDescriptor=()V.*source=CallSitesFixture.java line=13' <<<"$all" | sed -E 's/.* insn=([0-9]+).*/\1/' | sort -u | wc -l | tr -d ' ')
 [[ "$ordinals" == 2 ]]
 
 bounded=$(run "$work/classes" FixtureTarget '<init>' '()V' --limit 1)

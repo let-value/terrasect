@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from insights import analyze, coverage, load
+from index_data import analyze, coverage, load
 
 MAIN = "common/src/main/"
 
@@ -57,7 +57,7 @@ def sccs(nodes, adj):
 
 def report(args):
     docs, owners, occurrences = load(args.index)
-    types, _, fanout, _ = analyze(docs, owners, occurrences)
+    types, fanout = analyze(owners, occurrences)
     coverage(docs, types, owners, fanout)
     nodes, deps = build_graph(fanout, {p for p in docs if p.startswith(MAIN)})
     if not nodes:

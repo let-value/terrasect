@@ -2,13 +2,14 @@ import json
 import os
 import pathlib
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
 
-ASK = pathlib.Path(__file__).with_name("ask.py")
+ASK = pathlib.Path(__file__).resolve().parents[1] / "ask.py"
 
 
 class CruxAskTests(unittest.TestCase):
@@ -44,6 +45,9 @@ for line in sys.stdin:
         self.runner.chmod(0o755)
         self.project = pathlib.Path(self.temp.name) / "project"
         self.project.mkdir()
+        self.ask = self.project / "tools/crux/ask.py"
+        self.ask.parent.mkdir(parents=True)
+        shutil.copyfile(ASK, self.ask)
         self.index = self.project / "index.scip"
         self.index.write_bytes(b"synthetic index contents")
         self.capture = pathlib.Path(self.temp.name) / "request.json"
@@ -52,9 +56,9 @@ for line in sys.stdin:
         self.temp.cleanup()
 
     def run_ask(self, *args, mode="success"):
-        env = dict(os.environ, CAPTURE=str(self.capture), MODE=mode)
-        return subprocess.run([sys.executable, str(ASK), str(self.runner), *args],
-                              text=True, capture_output=True, env=env, cwd=self.project)
+        env = dict(os.environ, CAPTURE=str(self.capture), MODE=mode, CRUX=str(self.runner))
+        return subprocess.run([sys.executable, str(self.ask), *args],
+                              text=True, capture_output=True, env=env, cwd=self.ask.parent)
 
     def test_success_and_bounded_defaults_with_override(self):
         result = self.run_ask("scip_map", '{"names":["Thing"]}')
@@ -62,7 +66,7 @@ for line in sys.stdin:
         self.assertEqual(result.stdout.strip(), "ok")
         arguments = json.loads(self.capture.read_text())["arguments"]
         self.assertEqual(arguments["ref_limit"], 5)
-        self.assertTrue(arguments["project_root"].startswith("/"))
+        self.assertEqual(pathlib.Path(arguments["project_root"]), self.project.resolve())
         result = self.run_ask("scip_map", '{"names":["Thing"],"ref_limit":80}')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.capture.read_text())["arguments"]["ref_limit"], 80)

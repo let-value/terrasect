@@ -8,10 +8,10 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-import insights
+import index_data
 import shape
 
-P = insights.PREFIX + "terrasect/"
+P = index_data.PREFIX + "terrasect/"
 MAIN = "common/src/main/kotlin/terrasect/"
 TEST = "common/src/test/kotlin/terrasect/"
 
@@ -48,27 +48,28 @@ class GraphTest(unittest.TestCase):
         self.path.write_text(json.dumps(self.fixture))
 
     def test_ownership_and_scope(self):
-        docs, owners, occurrences = insights.load(self.path)
-        types, fanin, fanout, dead = insights.analyze(docs, owners, occurrences)
+        docs, owners, occurrences = index_data.load(self.path)
+        types, fanout = index_data.analyze(owners, occurrences)
         target = MAIN + "Definitions.kt"
         self.assertEqual(len(types), 5)
         self.assertEqual(owners[self.b], {target})
         self.assertEqual(len(owners[self.amb]), 2)
         self.assertNotIn(self.missing, owners)
         self.assertEqual(dict(fanout), {MAIN + "Use.kt": {target}, TEST + "UseTest.kt": {target}})
-        self.assertEqual(fanin[target], {MAIN + "Use.kt", TEST + "UseTest.kt"})
         nodes, deps = shape.build_graph(fanout)
         self.assertEqual(nodes, {MAIN + "Use.kt", target})
         self.assertEqual(deps[MAIN + "Use.kt"], {target})
-        self.assertEqual(dead, [])
 
     def test_exact_symbol_ids(self):
+        other = MAIN + "Other.kt"
+        self.fixture["documents"][0]["symbols"] = [
+            value for value in self.fixture["documents"][0]["symbols"] if value["symbol"] != self.c]
         self.fixture["documents"][1]["occurrences"] = [{"symbol": self.c}]
+        self.fixture["documents"].append(document(other, [self.c]))
         self.path.write_text(json.dumps(self.fixture))
-        docs, owners, occurrences = insights.load(self.path)
-        _, _, _, dead = insights.analyze(docs, owners, occurrences)
-        self.assertIn(("terrasect/One#Nested#", [MAIN + "Definitions.kt"]), dead)
-        self.assertNotIn(("terrasect/Other/One#", [MAIN + "Definitions.kt"]), dead)
+        _, owners, occurrences = index_data.load(self.path)
+        _, fanout = index_data.analyze(owners, occurrences)
+        self.assertEqual(fanout[MAIN + "Use.kt"], {other})
 
     def test_cli_rejects_invalid_or_empty_index(self):
         cases = (
@@ -84,7 +85,7 @@ class GraphTest(unittest.TestCase):
         )
         for index, message in cases:
             self.path.write_text(json.dumps(index))
-            for script in ("insights.py", "shape.py"):
+            for script in ("shape.py",):
                 with self.subTest(index=index, script=script):
                     result = subprocess.run(
                         [sys.executable, str(SCRIPTS / script), "--index", str(self.path)],
@@ -95,7 +96,7 @@ class GraphTest(unittest.TestCase):
                     self.assertNotIn("ownership:", result.stdout)
 
     def test_cli_reports_partial_source_coverage(self):
-        for script in ("insights.py", "shape.py"):
+        for script in ("shape.py",):
             result = subprocess.check_output(
                 [sys.executable, str(SCRIPTS / script), "--index", str(self.path)], text=True)
             self.assertIn("3 indexed main", result)
@@ -105,8 +106,7 @@ class GraphTest(unittest.TestCase):
             self.assertIn("other loaders, generated sources outside this scope, and unindexed code are excluded", result)
 
     def test_cli_modes_deterministic(self):
-        for script, modes in (("insights.py", ("all", "hubs", "seams", "dead")),
-                              ("shape.py", ("cycles",))):
+        for script, modes in (("shape.py", ("cycles",)),):
             for mode in modes:
                 outputs = []
                 for seed in ("1", "2"):

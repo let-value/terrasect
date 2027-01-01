@@ -5,7 +5,7 @@ import re
 import subprocess
 import tempfile
 
-root = pathlib.Path(__file__).resolve().parent
+root = pathlib.Path(__file__).resolve().parents[1]
 java_home = pathlib.Path(os.environ['JAVA_HOME']) if os.environ.get('JAVA_HOME') else None
 def executable(name):
     return str(java_home / 'bin' / name) if java_home else name
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
     output = tmp / 'cfg.json'
     run(executable('java'), '-cp', cp, str(root / 'Cfg.java'), str(tmp / 'OffsetFixture.class'), 'OffsetFixture', 'fixture', '(I)V', '--implicit-exits', '--json', str(output))
     graph = json.loads(output.read_text())
-    node_output = run(executable('java'), '-cp', cp, str(root / 'fixture' / 'NodeOrdinals.java'),
+    node_output = run(executable('java'), '-cp', cp, str(root / 'tests' / 'fixtures' / 'NodeOrdinals.java'),
                       str(tmp / 'OffsetFixture.class'), 'fixture', '(I)V')
     nodes = [int(line.split()[1]) for line in node_output.splitlines()]
     real_nodes = [i for i, opcode in enumerate(nodes) if opcode >= 0]

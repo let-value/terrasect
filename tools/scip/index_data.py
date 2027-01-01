@@ -1,10 +1,4 @@
-#!/usr/bin/env python3
-"""Shared SCIP type graph and exploratory human diagnostics.
-
-Cross-file mentions are evidence of dependencies, not proof of calls or unused code.
-"""
-
-import argparse
+"""Shared SCIP index metadata and first-party type-dependency edges."""
 import json
 import re
 import subprocess
@@ -77,30 +71,17 @@ def load(index_path):
     return docs, owners, occurrences
 
 
-def analyze(docs, owners, occurrences):
+def analyze(owners, occurrences):
     types = set(owners) | {symbol for symbol in occurrences if is_type(symbol)}
-    fanin = defaultdict(set)
     fanout = defaultdict(set)
-    dead = []
     for symbol in sorted(types):
         paths = owners.get(symbol, set())
         if len(paths) != 1:
             continue
         source = next(iter(paths))
-        external = occurrences.get(symbol, set()) - {source}
-        if external:
-            fanin[source].update(external)
-            for dependent in external:
-                fanout[dependent].add(source)
-        else:
-            name = symbol[len(PREFIX):]
-            if source.startswith("common/src/test/") or name.endswith(("#Companion#", "Mixin#")):
-                continue
-            if any(other != symbol and other.startswith(symbol) and paths - {source}
-                   for other, paths in occurrences.items()):
-                continue
-            dead.append((name, sorted(occurrences.get(symbol, set()))))
-    return types, fanin, fanout, dead
+        for dependent in occurrences.get(symbol, set()) - {source}:
+            fanout[dependent].add(source)
+    return types, fanout
 
 
 def coverage(docs, types, owners, fanout):
@@ -122,41 +103,3 @@ def coverage(docs, types, owners, fanout):
     edges = sum(len(deps) for deps in fanout.values())
     print(f"ownership: {unique} uniquely owned, {ambiguous} ambiguous, {missing} missing "
           f"of {len(types)} first-party type symbols; {edges} directed cross-file edges (main + test)")
-
-
-def report(type_symbols, fanin, fanout, dead, top):
-    print(f"analyzed {len(type_symbols)} first-party type symbols across {len(fanin)} referenced defining files")
-    print("\n== hubs: most-depended-upon files (external fan-in) ==")
-    for path, external in sorted(fanin.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:top]:
-        print(f"  {len(external):3d} files | {path}")
-    print("\n== seams: highest fan-out (most dependencies) ==")
-    for path, deps in sorted(fanout.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:top]:
-        print(f"  {len(deps):3d} deps | {path}")
-    print(f"\n== dead: first-party types with zero cross-file mentions ({len(dead)} candidates) ==")
-    print("   (test sources, companions, mixins, and containers with referenced nested members filtered out; not proof of unused code)")
-    for name, where in dead[:top]:
-        print(f"  {name}  [{'self-only mentions' if where else 'no mentions'}]")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", nargs="?", default="all", choices=["hubs", "seams", "dead", "all"])
-    parser.add_argument("--index", type=Path, default=Path("index.scip"))
-    parser.add_argument("--top", type=int, default=10)
-    args = parser.parse_args()
-    docs, owners, occurrences = load(args.index)
-    types, fanin, fanout, dead = analyze(docs, owners, occurrences)
-    coverage(docs, types, owners, fanout)
-    if args.mode == "all":
-        report(types, fanin, fanout, dead, args.top)
-    elif args.mode in ("hubs", "seams"):
-        data = fanin if args.mode == "hubs" else fanout
-        for path, related in sorted(data.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:args.top]:
-            print(f"{len(related)}\t{path}")
-    else:
-        for name, where in dead[:args.top]:
-            print(f"{name}\t{where}")
-
-
-if __name__ == "__main__":
-    main()

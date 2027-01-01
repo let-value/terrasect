@@ -37,7 +37,7 @@ PY
 Run the bounded synthetic suites from the repository root:
 
 ```sh
-ASM_DIR="/path/to/asm" tools/bytecode/test.sh
+ASM_DIR="/path/to/asm" tools/bytecode/tests/run.sh
 ```
 
 No jars, game source, game classes, or generated evidence belong in the repo.

@@ -1,4 +1,4 @@
-public class Fixture {
+public class CfgFixture {
   static int state;
   static int branchFinally(boolean branch, boolean fail) {
     try {

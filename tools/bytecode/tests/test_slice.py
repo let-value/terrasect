@@ -9,14 +9,14 @@ import sys
 import unittest
 
 HERE = Path(__file__).parent
-spec = importlib.util.spec_from_file_location('event_slice', HERE / 'slice.py')
+spec = importlib.util.spec_from_file_location('event_slice', HERE.parent / 'event-slice' / 'slice.py')
 slicer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(slicer)
 
 
 class SliceTest(unittest.TestCase):
     def setUp(self):
-        self.data = json.loads((HERE / 'fixture.json').read_text())
+        self.data = json.loads((HERE / 'fixtures' / 'event-slice.json').read_text())
         self.patterns = [re.compile(x) for x in ('setup', 'consume', 'cleanup')]
 
     def test_reduction_and_witnesses(self):
@@ -71,7 +71,7 @@ class SliceTest(unittest.TestCase):
         expected = slicer.slice_graph(data, self.patterns)
         data['edges'].reverse()
         self.assertEqual(expected, slicer.slice_graph(data, self.patterns))
-        cmd = [sys.executable, str(HERE / 'slice.py'), str(HERE / 'fixture.json'),
+        cmd = [sys.executable, str(HERE.parent / 'event-slice' / 'slice.py'), str(HERE / 'fixtures' / 'event-slice.json'),
                '--anchor', 'setup', '--anchor', 'consume', '--anchor', 'cleanup', '--json']
         partial = subprocess.run(cmd + ['--max-summaries', '1'], capture_output=True, text=True)
         self.assertEqual(partial.returncode, 1)

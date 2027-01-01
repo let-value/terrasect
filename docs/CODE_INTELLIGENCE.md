@@ -14,13 +14,12 @@ share compact results with workers.
 |---|---|---|
 | `rg`, `javap` | Core | Source search and exact instructions/descriptors |
 | SCIP/scip-java, `scip` CLI | Core | Compiler-derived symbol references; active version index |
-| Crux (`tools/crux/ask.sh`) | Selective | Small exact caller/reference navigation over SCIP |
+| Crux (`tools/crux/ask.py`) | Selective | Small exact caller/reference navigation over SCIP |
 | `tools/scip/context.py` | Selective | Ranked bounded cross-file source context |
 | `tools/scip/shape.py cycles` | Selective | Actual first-party type-dependency SCCs and internal edges; no cut recommendations |
 | ASM `CallSites`, `Cfg`, event slice | Core for bytecode questions | Invocation census, control-flow ambiguity, exact JVM BCIs, bounded typed witnesses |
 | detekt | Quality gate | Kotlin static checks, not graph or runtime analysis |
 | `ast-grep` | Optional | AST-shape searches; not compiler resolution |
-| `tools/scip/insights.py` | Diagnostic only | Exploratory hub/seam and unreferenced-type candidates; not a deletion/refactor oracle |
 
 - [Source graph skill](../.agents/skills/terrasect-source-graph/SKILL.md): SCIP,
   Crux, bounded ranked context and SCC inspection.
@@ -45,7 +44,7 @@ universal token/quality advantage:
 - SCC context on two real type cycles helped Luna use about 50% fewer aggregate
   input tokens; Terra was unchanged. Both correctly declined speculative cycle
   breaking. Keep SCC membership and actual edges, not heuristic feedback-arc
-  cuts, layering/community guesses, or duplicated mutual-cycle reports.
+  cuts, layering/community guesses, duplicated mutual-cycle reports, or unearned hub/seam/dead-type CLI reports.
 - Whole-jar bytecode census verified actual hooks across all five mapped versions.
   Repeating raw queries made Luna use about 40% more aggregate input than
   ordinary navigation, so let a manager collect compact evidence once. Fold

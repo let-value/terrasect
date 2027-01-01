@@ -5,7 +5,7 @@ import pathlib
 import subprocess
 import tempfile
 
-root = pathlib.Path(__file__).resolve().parents[2]
+root = pathlib.Path(__file__).resolve().parents[1]
 jdk = os.environ.get('JAVA_HOME')
 java = str(pathlib.Path(jdk) / 'bin/java') if jdk else shutil.which('java')
 javac = str(pathlib.Path(jdk) / 'bin/javac') if jdk else shutil.which('javac')
@@ -15,7 +15,7 @@ if not asm_dir or not java or not javac:
 asm = str(pathlib.Path(asm_dir).resolve() / '*')
 with tempfile.TemporaryDirectory(prefix='terrasect-cfg-') as directory:
     subprocess.run([javac, '-cp', asm, '-d', directory,
-                    str(root / 'tools/bytecode/Cfg.java'), str(root / 'tools/bytecode/Fixture.java')], check=True)
+                    str(root / 'Cfg.java'), str(root / 'tests/fixtures/CfgFixture.java')], check=True)
     def run(cls, name, descriptor, *extra):
         return subprocess.run([java, '-cp', directory + ':' + asm, 'Cfg',
                                str(pathlib.Path(directory) / (cls + '.class')), cls,
@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='terrasect-cfg-') as directory:
     quoted = subprocess.check_output([java, '-cp', directory + ':' + asm, 'QuoteProbe'], text=True)
     assert json.loads(quoted) == 'a\tb\x01'
     output = str(pathlib.Path(directory) / 'graph.json')
-    run('Fixture', 'branchFinally', '(ZZ)I', '--json', output)
+    run('CfgFixture', 'branchFinally', '(ZZ)I', '--json', output)
     graph = json.loads(pathlib.Path(output).read_text())
     events = [event for block in graph['blocks'] for event in block['events']]
     assert any('produce' in event for event in events)
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='terrasect-cfg-') as directory:
     assert any(edge['label'].endswith('fallthrough') for edge in graph['edges'])
     assert any('ATHROW' in event for event in events)
     def graph_for(name):
-        run('Fixture', name, '()V', '--implicit-exits', '--json', output)
+        run('CfgFixture', name, '()V', '--implicit-exits', '--json', output)
         return json.loads(pathlib.Path(output).read_text())
     def blocks_with(graph, text):
         return [b['id'] for b in graph['blocks'] if any(text in e for e in b['events'])]
@@ -77,10 +77,10 @@ with tempfile.TemporaryDirectory(prefix='terrasect-cfg-') as directory:
     assert any(e['from'] == callee and e['kind'] == 'exception' and e['label'] == 'java.lang.Throwable' for e in graph['edges'])
     assert not any(e['from'] == callee and e['kind'] == 'exceptional-exit' for e in graph['edges'])
     dot = str(pathlib.Path(directory) / 'graph.dot')
-    run('Fixture', 'branchFinally', '(ZZ)I', '--dot', dot)
+    run('CfgFixture', 'branchFinally', '(ZZ)I', '--dot', dot)
     assert 'style=dashed' in pathlib.Path(dot).read_text()
-    run('Fixture', 'unguarded', '()V', '--dot', dot, '--implicit-exits')
+    run('CfgFixture', 'unguarded', '()V', '--dot', dot, '--implicit-exits')
     assert 'exceptional-exit' in pathlib.Path(dot).read_text()
-    assert 'No code' in run('Fixture$NoCode', 'absent', '()V')
-    run('Fixture', '<init>', '()V')
+    assert 'No code' in run('CfgFixture$NoCode', 'absent', '()V')
+    run('CfgFixture', '<init>', '()V')
 print('CFG fixture checks passed')

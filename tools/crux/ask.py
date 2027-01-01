@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 TIMEOUT_SECONDS = 120
 
@@ -124,7 +125,7 @@ def main(argv, runner):
         print_tools(result)
         return 0
     if len(argv) > 2:
-        raise RuntimeError("usage: tools/crux/ask.sh <tool> ['<json-args>'] | --list")
+        raise RuntimeError("usage: tools/crux/ask.py <tool> ['<json-args>'] | --list")
     tool = argv[0]
     try:
         args = json.loads(argv[1]) if len(argv) == 2 else {}
@@ -166,9 +167,12 @@ def main(argv, runner):
 
 
 if __name__ == "__main__":
-    runner = sys.argv[1]
+    runner = os.environ.get("CRUX") or "crux"
+    os.chdir(Path(__file__).resolve().parents[2])
     try:
-        sys.exit(main(sys.argv[2:], runner))
+        if not shutil.which(runner):
+            raise RuntimeError("Crux not on PATH — run: tools/crux/install.sh")
+        sys.exit(main(sys.argv[1:], runner))
     except (RuntimeError, OSError) as exc:
-        print(f"crux ask: {exc}", file=sys.stderr)
+        print(f"crux: {exc}", file=sys.stderr)
         sys.exit(1)

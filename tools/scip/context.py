@@ -9,10 +9,10 @@ import re
 import subprocess
 import sys
 
-import insights
+import index_data
 
-ROOT = insights.ROOT
-PREFIX = insights.PREFIX + "terrasect/"
+ROOT = index_data.ROOT
+PREFIX = index_data.PREFIX + "terrasect/"
 ROOTS = {"M": "common/src/main/kotlin/terrasect/", "J": "common/src/main/java/terrasect/",
          "T": "common/src/test/kotlin/terrasect/", "U": "common/src/test/java/terrasect/"}
 
@@ -48,7 +48,7 @@ def valid_in_text(extent, document):
 
 
 def label(symbol):
-    tail = symbol[len(insights.PREFIX):].rstrip("#.")
+    tail = symbol[len(index_data.PREFIX):].rstrip("#.")
     return re.sub(r"\([^)]*\)", "", tail).replace("/", ".").replace("#", ".").replace("`", "")
 
 
@@ -236,7 +236,7 @@ def main():
                     raise ValueError(f"invalid symbol_roles in {path}")
                 if field == "symbols" and any("kind" in e and type(e["kind"]) is not int for e in entries):
                     raise ValueError(f"invalid kind in {path}")
-        docs = {d["relative_path"] for d in data["documents"] if d["relative_path"].startswith(insights.SCOPE)
+        docs = {d["relative_path"] for d in data["documents"] if d["relative_path"].startswith(index_data.SCOPE)
                 and d["relative_path"].endswith((".kt", ".java"))}
         if not docs:
             raise ValueError("no in-scope common documents")

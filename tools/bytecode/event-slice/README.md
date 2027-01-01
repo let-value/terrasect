@@ -14,8 +14,8 @@ multiple bytecode instructions for one block-to-block edge, so the slicer
 does not invent a unique edge offset. Use the full CFG for exact edge sources.
 
 ```sh
-python3 tools/bytecode/event-slice/slice.py tools/bytecode/event-slice/fixture.json --anchor setup --anchor consume --anchor cleanup --json
-python3 -m unittest discover -s tools/bytecode/event-slice -v
+python3 tools/bytecode/event-slice/slice.py tools/bytecode/tests/fixtures/event-slice.json --anchor setup --anchor consume --anchor cleanup --json
+python3 -m unittest discover -s tools/bytecode/tests -v
 ```
 
 For each anchor, breadth-first search stops at the next anchor, including a
