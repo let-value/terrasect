@@ -11,11 +11,13 @@ Five workflows in `.github/workflows/`:
 The build job runs formatting, buildSrc harness tests, common unit tests, and all nine production builds. Five lightweight smoke
 jobs restore the previous CI behavior: Fabric 1.20.1/1.21.1 run the server GameTest; newer Fabric
 versions run only `SmokeGameTest,LootConstraintBlockAllGameTest` in the development client.
-Packaged 26.2 clean and compatibility checks run separately in `runtime-tests.yml`.
+Packaged 26.2 and NeoForge 1.21.1 clean and compatibility checks run separately in
+`runtime-tests.yml`.
 
 ## `runtime-tests.yml` — production modpack verification
 
-Every PR and push to main tests both clean and compatibility packs for Fabric and NeoForge 26.2.
+Every PR and push to main tests both clean and compatibility packs for Fabric and NeoForge 26.2
+and NeoForge 1.21.1.
 Manual `workflow_dispatch` runs all nine lanes with clean (`build`), third-party (`compat`) or `both`
 packs. Each job invokes Gradle version-qualified tasks and uploads evidence on success/failure.
 Run the same checks locally:

@@ -245,9 +245,18 @@ private fun compatDependencies(project: Project, lane: MinecraftTestLane): TestD
     notationByProperty["create"] = "create-fly"
     if (lane.segment == "26.2.x") notationByProperty["c2me"] = "c2me-fabric"
   }
-  val notations = notationByProperty.map { (property, slug) ->
-    "maven.modrinth:$slug:${project.property("deps.compat_$property")}"
-  }
+  val additional =
+    project
+      .findProperty("deps.compat_additional")
+      ?.toString()
+      ?.split(",")
+      ?.map(String::trim)
+      ?.filter(String::isNotEmpty)
+      .orEmpty()
+  val notations =
+    notationByProperty.map { (property, slug) ->
+      "maven.modrinth:$slug:${project.property("deps.compat_$property")}"
+    } + additional
   return TestDependencies(configuration(project, notations), notations)
 }
 

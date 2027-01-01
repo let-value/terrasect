@@ -33,8 +33,8 @@ These lanes establish server coverage, not unavailable client API/GUI coverage. 
 for native NeoForge server tests.
 
 Every PR and push to main runs clean and compatibility production packs for the active 26.2
-version on both Fabric and NeoForge, alongside build/unit/style checks and Fabric development
-smoke tests. Manual **Modpack runtime tests** dispatch retains the full nine-lane matrix and
+version on both Fabric and NeoForge, plus NeoForge 1.21.1, alongside build/unit/style checks
+and Fabric development smoke tests. Manual **Modpack runtime tests** dispatch retains the full nine-lane matrix and
 build/compat/both selection. Run the complete matrix locally with `./gradlew minecraftTest --continue`.
 
 Native server smoke checks also reload startup-created configuration and default presets,
@@ -45,7 +45,9 @@ unsupported platform-native transport probes. Runtime failures remain fatal.
 
 Every client-mode clean pack runs `SmokeGameTest` and `LootConstraintBlockAllGameTest`.
 All nine compatibility packs contain GlitchCore, Biomes O' Plenty, TerraBlender, and Distant Horizons;
-Client-mode Fabric also contains Create Fly. Fabric 26.2 additionally contains C2ME. The configured C2ME pins for 1.21.11 and 26.1.2
+Client-mode Fabric also contains Create Fly. Fabric 26.2 additionally contains C2ME.
+NeoForge 1.21.1 adds pinned KubeJS and Rhino through the existing test dependency resolver
+(`deps.compat_additional`); KubeJS already bundles its client tooltip dependency. The configured C2ME pins for 1.21.11 and 26.1.2
 are not installed by these packs and do not establish runtime coverage there.
 Exact Modrinth version ids are pinned by `deps.compat_*`; each result embeds installed filenames,
 mod ids, SHA-256 and requested coordinates, including runtime dependencies.
