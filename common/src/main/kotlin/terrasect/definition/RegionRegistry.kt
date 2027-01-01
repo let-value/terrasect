@@ -52,15 +52,26 @@ class RegionRegistry {
   }
 
   fun resolveDraft(name: String): RegionBuilder {
-    val draft = drafts[name] ?: return RegionBuilder(nextStrategyId(), this, name)
-
-    val builder = draft.copy()
-    if (draft.parent != null) {
-      val parentDraft = resolveDraft(draft.parent!!)
-      builder.inheritParent(parentDraft)
+    val path = linkedSetOf<String>()
+    val builders = mutableListOf<RegionBuilder>()
+    var current: String? = name
+    while (current != null) {
+      check(path.add(current)) {
+        "Region parent cycle: ${(path.toList() + current).joinToString(" -> ")}"
+      }
+      val draft = drafts[current]
+      if (draft == null) {
+        builders.add(RegionBuilder(nextStrategyId(), this, current))
+        break
+      }
+      builders.add(draft.copy())
+      current = draft.parent
     }
-
-    return builder
+    var resolved = builders.last()
+    for (index in builders.lastIndex - 1 downTo 0) {
+      resolved = builders[index].inheritParent(resolved)
+    }
+    return resolved
   }
 
   fun build(name: String): Region {
