@@ -1,60 +1,57 @@
 package terrasect.mixin.scaffold;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.blending.Blender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import terrasect.extender.ChunkAccessExtender;
 import terrasect.extender.NoiseChunkExtender;
-import terrasect.handler.NoiseHandler;
+import terrasect.helpers.ChunkFluidPicker;
 
 @Mixin(NoiseChunk.class)
 public class NoiseChunkMixin implements NoiseChunkExtender {
 
   @Unique private ChunkAccessExtender terrasect$chunk;
 
-  @Inject(method = "<init>", at = @At("CTOR_HEAD"))
-  private void terrasect$attachChunk(
-      int i,
+  @ModifyVariable(method = "<init>", at = @At("CTOR_HEAD"), argsOnly = true, index = 8)
+  private Aquifer.FluidPicker terrasect$attachChunk(Aquifer.FluidPicker fluidPicker) {
+    if (fluidPicker instanceof ChunkFluidPicker carrier) {
+      this.terrasect$chunk = carrier.chunk();
+      return carrier.original();
+    }
+    return fluidPicker;
+  }
+
+  @WrapOperation(
+      method = "forChunk",
+      at = @At(value = "NEW", target = "net/minecraft/world/level/levelgen/NoiseChunk"))
+  private static NoiseChunk terrasect$carryChunkCreation(
+      int cellCountXZ,
       RandomState randomState,
-      int j,
-      int k,
+      int minBlockX,
+      int minBlockZ,
       NoiseSettings noiseSettings,
       DensityFunctions.BeardifierOrMarker beardifierOrMarker,
       NoiseGeneratorSettings noiseGeneratorSettings,
       Aquifer.FluidPicker fluidPicker,
       Blender blender,
-      CallbackInfo ci) {
-    this.terrasect$chunk = NoiseHandler.getNoiseChunkCreation();
-  }
-
-  @Inject(method = "forChunk", at = @At("HEAD"))
-  private static void terrasect$beginChunkCreation(
-      ChunkAccess chunk,
-      RandomState state,
-      DensityFunctions.BeardifierOrMarker beardifierOrMarker,
-      NoiseGeneratorSettings noiseGeneratorSettings,
-      Aquifer.FluidPicker fluidPicke,
-      Blender blender,
-      CallbackInfoReturnable<NoiseChunk> cir) {
-    NoiseHandler.beginNoiseChunkCreation((ChunkAccessExtender) chunk);
-  }
-
-  @Inject(method = "forChunk", at = @At("RETURN"))
-  private static void terrasect$endChunkCreation(
-      ChunkAccess chunk,
-      RandomState state,
-      DensityFunctions.BeardifierOrMarker beardifierOrMarker,
-      NoiseGeneratorSettings noiseGeneratorSettings,
-      Aquifer.FluidPicker fluidPicke,
-      Blender blender,
-      CallbackInfoReturnable<NoiseChunk> cir) {
-    NoiseHandler.endNoiseChunkCreation();
+      Operation<NoiseChunk> original,
+      ChunkAccess chunk) {
+    return original.call(
+        cellCountXZ,
+        randomState,
+        minBlockX,
+        minBlockZ,
+        noiseSettings,
+        beardifierOrMarker,
+        noiseGeneratorSettings,
+        new ChunkFluidPicker(fluidPicker, (ChunkAccessExtender) chunk),
+        blender);
   }
 
   @Override
