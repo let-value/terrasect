@@ -48,6 +48,11 @@ class NoiseConstraints(
       this.blendWidthExplicit = true
     }
 
+    internal fun copyBlendWidthFrom(other: Builder) {
+      blendWidth = other.blendWidth
+      blendWidthExplicit = other.blendWidthExplicit
+    }
+
     fun inheritParent(parent: Builder) = apply {
       for ((name, transform) in parent.noises) {
         this.noises.putIfAbsent(name, transform)

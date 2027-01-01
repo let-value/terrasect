@@ -4,8 +4,43 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import terrasect.definition.NoiseConstraints
 import terrasect.definition.Region
+import terrasect.definition.RegionRegistry
 
 class NoiseConstraintsBuilderTest {
+
+  @Test
+  fun `buildTree preserves explicit child blendWidth`() {
+    val registry = RegionRegistry()
+    registry.region("parent").noise {
+      blendWidth(48f)
+      densityFunction("continents") { it.add(1.0) }
+    }
+    registry.region("child").noise { blendWidth(16f) }.parent("parent")
+
+    val child = registry.buildTree("parent").children.single()
+    assertEquals(16f, child.noise!!.blendWidth)
+  }
+
+  @Test
+  fun `buildTree inherits omitted width and preserves explicit default`() {
+    val registry = RegionRegistry()
+    registry.region("parent").noise { blendWidth(48f) }
+    registry
+      .region("inherited")
+      .noise { densityFunction("depth") { it.add(1.0) } }
+      .parent("parent")
+    registry
+      .region("default")
+      .noise { blendWidth(NoiseConstraints.DEFAULT_BLEND_WIDTH) }
+      .parent("parent")
+
+    val children = registry.buildTree("parent").children.associateBy { it.name }
+    assertEquals(48f, children.getValue("inherited").noise!!.blendWidth)
+    assertEquals(
+      NoiseConstraints.DEFAULT_BLEND_WIDTH,
+      children.getValue("default").noise!!.blendWidth,
+    )
+  }
 
   @Test
   fun `hasAnyConstraints reflects density function and noise entries`() {
