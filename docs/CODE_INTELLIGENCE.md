@@ -394,8 +394,12 @@ Route by the question rather than requiring a graph query for every task.
   for Luna. A separate TerraBlender regression-plan pilot used a compact
   event-folded CFG: aggregate input fell about 31% for Terra, but increased
   slightly for Luna, which also confused ASM instruction indices with actual
-  bytecode offsets. Confirm offsets with `javap`; these small, task-specific
-  pilots do not establish universal improvement or billing savings.
+  bytecode offsets. The bytecode tools now expose exact JVM BCI alongside
+  existing ASM indices, including retained event-slice anchors. A subsequent
+  focused Luna check using two exact transformed methods scored all nine BCI
+  observations correctly with and without BCI annotations when `javap` was
+  available. Confirm offsets with `javap`; these small, task-specific pilots
+  do not establish universal improvement or billing savings.
 - ArchUnit 1.5.1 and JDK 25 `jdeps` worked as independent compiled-method/class
   dependency checks, but add no mandatory dependency. Compiled edges omit
   inlined source calls, and static references do not imply runtime dispatch.

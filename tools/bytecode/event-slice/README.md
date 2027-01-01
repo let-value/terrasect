@@ -5,6 +5,14 @@ blocks matching the repeated `--anchor` event regular expressions. Each regex
 must match. All events in a retained block remain in order; a block edge does
 not identify where within the block an event completed.
 
+When an input includes Cfg's exact `instructionBci` array, retained events
+carry an `eventBci` map (ASM node index to zero-based JVM byte offset) in JSON;
+text adds `[bci=N]` to those events. Regex matching always uses the original
+event strings, including end anchors. Old inputs without offset metadata
+work unchanged. Block-level witness edges remain structural: there may be
+multiple bytecode instructions for one block-to-block edge, so the slicer
+does not invent a unique edge offset. Use the full CFG for exact edge sources.
+
 ```sh
 python3 tools/bytecode/event-slice/slice.py tools/bytecode/event-slice/fixture.json --anchor setup --anchor consume --anchor cleanup --json
 python3 -m unittest discover -s tools/bytecode/event-slice -v

@@ -30,7 +30,7 @@ public class Cfg {
       case Opcodes.ATHROW -> "ATHROW"; default -> "opcode " + op;
     };
   }
-  static String event(AbstractInsnNode n, int i) {
+  static String eventText(AbstractInsnNode n, int i) {
     if (n instanceof MethodInsnNode m) return i + ": call " + m.owner.replace('/', '.') + "." + m.name + m.desc + " (opcode " + m.getOpcode() + ")";
     if (n instanceof InvokeDynamicInsnNode d) return i + ": invokedynamic " + d.name + d.desc;
     if (n instanceof FieldInsnNode f) return i + ": field " + f.owner.replace('/', '.') + "." + f.name + " " + f.desc + " (opcode " + f.getOpcode() + ")";
@@ -38,6 +38,11 @@ public class Cfg {
     if (op >= Opcodes.IRETURN && op <= Opcodes.RETURN || op == Opcodes.ATHROW) return i + ": " + opcode(op);
     if (mayThrow(n)) return i + ": may throw (opcode " + op + ")";
     return null;
+  }
+  static String event(AbstractInsnNode n, int i, Integer bci) {
+    String text = eventText(n, i);
+    if (text != null && bci == null) throw new IllegalArgumentException("event without bytecode offset");
+    return text;
   }
   static boolean mayThrow(AbstractInsnNode n) {
     int op = n.getOpcode();
@@ -111,11 +116,43 @@ public class Cfg {
       if (entry == null) throw new IllegalArgumentException("class not found in jar: " + args[1]);
       try (var in = jar.getInputStream(entry)) { bytes = in.readAllBytes(); }
     } else bytes = Files.readAllBytes(Path.of(args[0]));
-    ClassNode c = new ClassNode(); new ClassReader(bytes).accept(c, 0);
+    ClassNode c = new ClassNode();
+    List<List<Integer>> methodOffsets = new ArrayList<>();
+    class OffsetReader extends ClassReader {
+      List<Integer> current;
+      OffsetReader(byte[] data) { super(data); }
+      @Override protected void readBytecodeInstructionOffset(int offset) {
+        if (current == null || !current.isEmpty() && offset <= current.get(current.size()-1))
+          throw new IllegalArgumentException("invalid bytecode offset sequence");
+        current.add(offset);
+      }
+    }
+    OffsetReader reader = new OffsetReader(bytes);
+    reader.accept(new ClassVisitor(Opcodes.ASM9, c) {
+      @Override public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+        reader.current = new ArrayList<>();
+        methodOffsets.add(reader.current);
+        return super.visitMethod(access, name, desc, signature, exceptions);
+      }
+    }, 0);
+    List<Integer[]> offsets = new ArrayList<>();
+    if (c.methods.size() != methodOffsets.size()) throw new IllegalArgumentException("method offset alignment failed");
+    for (int k=0;k<c.methods.size();k++) {
+      InsnList nodes = c.methods.get(k).instructions;
+      List<Integer> captured = methodOffsets.get(k);
+      Integer[] mapped = new Integer[nodes.size()]; int next=0;
+      for (int i=0;i<nodes.size();i++) if (nodes.get(i).getOpcode() >= 0) {
+        if (next >= captured.size()) throw new IllegalArgumentException("missing bytecode offset");
+        mapped[i] = captured.get(next++);
+      }
+      if (next != captured.size()) throw new IllegalArgumentException("extra bytecode offsets");
+      offsets.add(mapped);
+    }
     if (!c.name.replace('/', '.').equals(args[1])) throw new IllegalArgumentException("class file contains " + c.name.replace('/', '.'));
     MethodNode m = c.methods.stream().filter(x -> x.name.equals(args[2]) && x.desc.equals(args[3])).findFirst().orElseThrow(() -> new IllegalArgumentException("exact method and descriptor not found"));
     if (m.instructions.size() == 0) { System.out.println("No code: " + args[1] + "." + m.name + m.desc); return; }
     InsnList insns = m.instructions; int size = insns.size();
+    Integer[] bci = offsets.get(c.methods.indexOf(m));
     List<Edge> raw = new ArrayList<>();
     Analyzer<BasicValue> analyzer = new Analyzer<>(new BasicInterpreter()) {
       protected void newControlFlowEdge(int from, int to) { raw.add(new Edge(from,to,"normal",label(insns,from,to),from)); }
@@ -143,7 +180,7 @@ public class Cfg {
       int start=i, end=i;
       while (end+1<size && frames[end+1]!=null && !leader[end+1] && outgoing[end]==1 && incoming[end+1]==1 && hasNext(raw, end)) { end++; }
       Block b = new Block(start,end); int id=blocks.size(); blocks.add(b);
-      for (int j=start;j<=end;j++) { owner[j]=id; String ev=event(insns.get(j),j); if(ev!=null) b.events.add(ev); }
+      for (int j=start;j<=end;j++) { owner[j]=id; String ev=event(insns.get(j),j,bci[j]); if(ev!=null) b.events.add(ev); }
       i=end+1;
     }
     Set<Edge> unique = new LinkedHashSet<>();
@@ -178,9 +215,9 @@ public class Cfg {
       StringBuilder out=new StringBuilder();
       if(format.equals("--json")) {
         out.append("{\n\"method\":").append(q(args[1]+"."+m.name+m.desc)).append(",\n\"entry\":").append(owner[first]).append(",\n\"implicitExceptionalExit\":").append(q(implicit ? "selected may-throw instructions without catch-all or Throwable handler; incomplete and overapproximated" : "not represented")).append(",\n\"postdominatorScope\":\"modeled paths reaching normal or exceptional exit; nontermination excluded; not proof of all runtime exceptions\",\n\"blocks\":[\n");
-        for(int i=0;i<n;i++) { if(i>0) out.append(",\n"); Block b=blocks.get(i); out.append("{\"id\":").append(i).append(",\"start\":").append(b.start).append(",\"end\":").append(b.end).append(",\"events\":["); for(int j=0;j<b.events.size();j++){if(j>0)out.append(',');out.append(q(b.events.get(j)));} out.append("],\"dominators\":").append(dom.get(i).toString()).append(",\"postdominators\":").append(canExit.contains(i)?post.get(i).toString():"null").append('}'); }
-        out.append("\n],\n\"modeledExitBlocks\":").append(exits.toString()).append(",\n\"virtualExit\":").append(virtual).append(",\n\"edges\":[\n");
-        for(int i=0;i<postEdges.size();i++){if(i>0)out.append(",\n");Edge e=postEdges.get(i);out.append("{\"from\":").append(e.from).append(",\"to\":").append(e.to).append(",\"kind\":").append(q(e.kind)).append(",\"label\":").append(q(e.label)).append(",\"sourceInstruction\":").append(e.source).append('}');} out.append("\n]}\n");
+        for(int i=0;i<n;i++) { if(i>0) out.append(",\n"); Block b=blocks.get(i); out.append("{\"id\":").append(i).append(",\"start\":").append(b.start).append(",\"end\":").append(b.end).append(",\"startBci\":").append(bci[b.start]).append(",\"endBci\":").append(bci[b.end]).append(",\"events\":["); for(int j=0;j<b.events.size();j++){if(j>0)out.append(',');out.append(q(b.events.get(j)));} out.append("],\"dominators\":").append(dom.get(i).toString()).append(",\"postdominators\":").append(canExit.contains(i)?post.get(i).toString():"null").append('}'); }
+        out.append("\n],\n\"instructionBci\":").append(Arrays.toString(bci)).append(",\n\"modeledExitBlocks\":").append(exits.toString()).append(",\n\"virtualExit\":").append(virtual).append(",\n\"edges\":[\n");
+        for(int i=0;i<postEdges.size();i++){if(i>0)out.append(",\n");Edge e=postEdges.get(i);out.append("{\"from\":").append(e.from).append(",\"to\":").append(e.to).append(",\"kind\":").append(q(e.kind)).append(",\"label\":").append(q(e.label)).append(",\"sourceInstruction\":").append(e.source).append(",\"sourceBci\":").append(bci[e.source]).append('}');} out.append("\n]}\n");
       } else {
         out.append("digraph cfg {\n  node [shape=box];\n");
         for(int i=0;i<n;i++){Block b=blocks.get(i);out.append("  B").append(i).append(" [label=").append(q("B"+i+" ["+b.start+".."+b.end+"]\n"+String.join("\n",b.events))).append("];\n");}

@@ -100,6 +100,33 @@ def slice_graph(data, patterns, max_anchors=30, max_states=100000,
         if type(value) is not int or not 1 <= value <= HARD_LIMITS[name]:
             raise ValueError('{} must be between 1 and {}'.format(name, HARD_LIMITS[name]))
     nodes, adjacency, anchors, entry, end = graph(data, patterns, max_anchors)
+    # New Cfg exports include the exact opcode byte offset for each ASM node.
+    # Preserve its provenance on retained events without rewriting regex anchors
+    # or inventing a unique instruction for collapsed block-level edge witnesses.
+    event_bci = {}
+    if 'instructionBci' in data:
+        offsets = data['instructionBci']
+        if not isinstance(offsets, list) or not offsets or any(
+                value is not None and (type(value) is not int or not 0 <= value <= 65534)
+                for value in offsets):
+            raise ValueError('invalid instructionBci array')
+        real = [value for value in offsets if value is not None]
+        if not real or real[0] != 0 or any(a >= b for a, b in zip(real, real[1:])):
+            raise ValueError('instructionBci must contain increasing opcode offsets from zero')
+        seen_event_nodes = set()
+        for node, events in nodes.items():
+            mapped = {}
+            for event in events:
+                match = re.match(r'^(0|[1-9][0-9]*): ', event)
+                if not match:
+                    raise ValueError('instructionBci requires indexed event strings')
+                key = match[1]
+                index = int(key)
+                if index >= len(offsets) or offsets[index] is None or index in seen_event_nodes:
+                    raise ValueError('invalid indexed event in instructionBci array')
+                seen_event_nodes.add(index)
+                mapped[key] = offsets[index]
+            event_bci[node] = mapped
     summaries, explored, witness_edges = [], 0, 0
     truncation = None
     for source in sorted(anchors):
@@ -152,7 +179,9 @@ def slice_graph(data, patterns, max_anchors=30, max_states=100000,
             break
     limits.update(max_blocks=5000, max_edges=30000)
     return {'method': data.get('method'), 'original_blocks': len(nodes) - 1,
-            'anchors': [{'id': n, 'events': nodes[n]} for n in sorted(anchors)],
+            'anchors': [{'id': n, 'events': nodes[n],
+                         **({'eventBci': event_bci[n]} if n in event_bci else {})}
+                        for n in sorted(anchors)],
             'entry': entry, 'virtualExit': end, 'summaries': summaries,
             'collapsed_cycles': cycles(adjacency, anchors), 'complete': truncation is None,
             'truncation': truncation, 'explored_states': explored,
@@ -193,7 +222,11 @@ def main():
         print('{} blocks -> {} retained (including virtual exit); {} summaries'.format(result['original_blocks'], len(result['anchors']), len(result['summaries'])))
         print('entry={} virtualExit={} limits={} complete={} truncation={}'.format(result['entry'], result['virtualExit'], result['limits'], result['complete'], result['truncation']))
         for a in result['anchors']:
-            print('  {}: {}'.format(a['id'], ' | '.join(a['events']) or '(entry/virtual exit)'))
+            events = a['events']
+            if 'eventBci' in a:
+                events = ['{} [bci={}]'.format(event, a['eventBci'][event.split(':', 1)[0]])
+                          for event in events]
+            print('  {}: {}'.format(a['id'], ' | '.join(events) or '(entry/virtual exit)'))
         for s in result['summaries']:
             path = str(s['from']) + ''.join(' -{}-> {}'.format(e['kind'], e['to']) for e in s['witness'])
             print('  {} -> {} [{}]{}: {}'.format(s['from'], s['to'], ','.join(s['kinds']), ' SELF' if s['from'] == s['to'] else '', path))

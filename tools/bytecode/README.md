@@ -68,9 +68,19 @@ accepts 1–200 (default 30). A partial scan exits nonzero. Counts are static
 references to an exact declared owner, not runtime execution or complete
 virtual dispatch. Handles are potential references, not direct calls; handles
 in other constant forms and reflection are not fully modeled. Source lines can
-be absent or shared; `insn` is a one-based opcode ordinal in the caller, not a
-byte offset. CFG instruction indices instead include ASM labels, frames and
-line nodes and start at zero. Use `javap -c -p -s` for actual byte offsets.
+be absent or shared. `insn` remains a one-based opcode ordinal in the caller;
+`bci` is the exact zero-based JVM bytecode offset in that caller. For a
+potential invokedynamic handle, `bci` identifies the containing invokedynamic,
+not the target's code. CFG `start`, `end`, and `sourceInstruction` are zero-based
+ASM tree indices including labels, frames, and line nodes. CFG events retain
+their original strings and indices. JSON `instructionBci` maps each node index
+to its offset (or null for pseudo nodes), including event indices. JSON
+`startBci`, `endBci`, and `sourceBci`
+correspond exactly to those indexed nodes and are null for non-opcode nodes;
+they are not nearest-instruction offsets. Offsets are captured using the ASM
+9.10.1 ClassReader instruction-offset hook and checked against instruction
+visits/tree nodes; a mismatch fails the scan. Use `javap -c -p -s` to independently
+check offsets in the same class artifact.
 
 CFG is an approximate intraprocedural graph, not an exception proof. ASM
 handler edges overapproximate protected instructions and exception types;

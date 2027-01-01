@@ -130,6 +130,38 @@ class SliceTest(unittest.TestCase):
                 self.assertEqual(frozenset(e['kind'] for e in witness),
                                  frozenset(summary['kinds']), case)
 
+    def test_bytecode_provenance_preserves_anchored_patterns_and_witnesses(self):
+        data = {'entry': 0, 'virtualExit': 3,
+                'blocks': [{'id': 0, 'events': []},
+                           {'id': 1, 'events': ['1: call setup() (opcode 184)', '2: RETURN']},
+                           {'id': 2, 'events': ['4: ATHROW']}],
+                'edges': [{'from': 0, 'to': 1, 'kind': 'normal'},
+                          {'from': 1, 'to': 3, 'kind': 'normal-exit'},
+                          {'from': 0, 'to': 2, 'kind': 'normal'},
+                          {'from': 2, 'to': 3, 'kind': 'exceptional-exit'}]}
+        patterns = [re.compile(r'\)$'), re.compile('RETURN$'), re.compile('ATHROW$')]
+        expected = slicer.slice_graph(data, patterns)
+        self.assertFalse(any('eventBci' in a for a in expected['anchors']))
+        data['instructionBci'] = [None, 0, 3, None, 4]
+        actual = slicer.slice_graph(data, patterns)
+        self.assertEqual(actual['anchors'][1]['eventBci'], {'1': 0, '2': 3})
+        self.assertEqual(actual['anchors'][2]['eventBci'], {'4': 4})
+        self.assertEqual(actual['anchors'][-1]['eventBci'], {})
+        self.assertEqual(actual['summaries'], expected['summaries'])
+        for anchor in actual['anchors']:
+            anchor.pop('eventBci')
+        self.assertEqual(actual, expected)
+        for malformed in ([None, 0, 0, None, 4], [None, 0, None, None, 4],
+                          [None, 0, 3], [False, 0, 3, None, 4],
+                          [None, 0, 3, None, 65535], {}):
+            data['instructionBci'] = malformed
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                slicer.slice_graph(data, patterns)
+        data['instructionBci'] = [None, 0, 3, None, 4]
+        data['blocks'][2]['events'].append('1: call setup() (opcode 184)')
+        with self.assertRaises(ValueError):
+            slicer.slice_graph(data, patterns)
+
     def test_rejects_bad_graphs_and_anchors(self):
         for change in ('duplicate', 'endpoint', 'kind', 'exit'):
             data = copy.deepcopy(self.data)

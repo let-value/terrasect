@@ -17,7 +17,7 @@ import org.objectweb.asm.Type;
 
 public final class CallSites {
   private record Site(String entry, String sourceFile, String caller, String targetDescriptor,
-      String kind, int line, int ordinal, boolean handle) {}
+      String kind, int line, int ordinal, int bci, boolean handle) {}
 
   private static final class Scan {
     final String owner;
@@ -37,15 +37,35 @@ public final class CallSites {
 
     void read(byte[] bytes, String entry) {
       classes++;
+      List<Site> classSites = new ArrayList<>();
+      TreeSet<String> classDeclared = new TreeSet<>();
+      boolean[] classOwnerSeen = {false};
       try {
-        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+        class OffsetReader extends ClassReader {
+          int pending = -1;
+          int previous = -1;
+          OffsetReader(byte[] data) { super(data); }
+          @Override protected void readBytecodeInstructionOffset(int offset) {
+            if (pending != -1 || offset <= previous) throw new IllegalArgumentException("invalid bytecode offset sequence");
+            pending = offset;
+            previous = offset;
+          }
+          int take() {
+            if (pending < 0) throw new IllegalArgumentException("missing bytecode offset");
+            int result = pending;
+            pending = -1;
+            return result;
+          }
+        }
+        OffsetReader reader = new OffsetReader(bytes);
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
           String className;
           String sourceFile;
 
           @Override
           public void visit(int version, int access, String className, String signature, String superName, String[] interfaces) {
             this.className = className;
-            ownerSeen |= owner.equals(className);
+            classOwnerSeen[0] |= owner.equals(className);
           }
 
           @Override
@@ -55,16 +75,23 @@ public final class CallSites {
 
           @Override
           public MethodVisitor visitMethod(int access, String methodName, String methodDesc, String signature, String[] exceptions) {
-            if (owner.equals(className) && name.equals(methodName)) declared.add(methodDesc);
+            if (owner.equals(className) && name.equals(methodName)) classDeclared.add(methodDesc);
+            reader.previous = -1;
+            if (reader.pending != -1) throw new IllegalArgumentException("unconsumed bytecode offset");
             String caller = className + "." + methodName + methodDesc;
             return new MethodVisitor(Opcodes.ASM9) {
               int line = -1;
               int ordinal;
+              int bci;
+              void instruction() { ordinal++; bci = reader.take(); }
+              @Override public void visitEnd() {
+                if (reader.pending != -1) throw new IllegalArgumentException("unconsumed bytecode offset");
+              }
 
               void match(String targetOwner, String targetName, String targetDesc, String kind, boolean handle) {
                 if (owner.equals(targetOwner) && name.equals(targetName)
                     && (descriptor == null || descriptor.equals(targetDesc))) {
-                  sites.add(new Site(entry, sourceFile, caller, targetDesc, kind, line, ordinal, handle));
+                  classSites.add(new Site(entry, sourceFile, caller, targetDesc, kind, line, ordinal, bci, handle));
                 }
               }
 
@@ -72,24 +99,24 @@ public final class CallSites {
 
               @Override
               public void visitInsn(int opcode) {
-                ordinal++;
+                instruction();
               }
 
               @Override
-              public void visitIntInsn(int opcode, int operand) { ordinal++; }
+              public void visitIntInsn(int opcode, int operand) { instruction(); }
 
               @Override
-              public void visitVarInsn(int opcode, int var) { ordinal++; }
+              public void visitVarInsn(int opcode, int var) { instruction(); }
 
               @Override
-              public void visitTypeInsn(int opcode, String type) { ordinal++; }
+              public void visitTypeInsn(int opcode, String type) { instruction(); }
 
               @Override
-              public void visitFieldInsn(int opcode, String owner, String name, String descriptor) { ordinal++; }
+              public void visitFieldInsn(int opcode, String owner, String name, String descriptor) { instruction(); }
 
               @Override
               public void visitMethodInsn(int opcode, String targetOwner, String targetName, String targetDesc, boolean isInterface) {
-                ordinal++;
+                instruction();
                 String kind = switch (opcode) {
                   case Opcodes.INVOKESTATIC -> "INVOKESTATIC";
                   case Opcodes.INVOKEVIRTUAL -> "INVOKEVIRTUAL";
@@ -100,16 +127,16 @@ public final class CallSites {
                 match(targetOwner, targetName, targetDesc, kind, false);
               }
 
-              @Override public void visitJumpInsn(int opcode, Label label) { ordinal++; }
-              @Override public void visitLdcInsn(Object value) { ordinal++; }
-              @Override public void visitIincInsn(int var, int increment) { ordinal++; }
-              @Override public void visitTableSwitchInsn(int min, int max, Label dflt, Label... labels) { ordinal++; }
-              @Override public void visitLookupSwitchInsn(Label dflt, int[] keys, Label[] labels) { ordinal++; }
-              @Override public void visitMultiANewArrayInsn(String desc, int dims) { ordinal++; }
+              @Override public void visitJumpInsn(int opcode, Label label) { instruction(); }
+              @Override public void visitLdcInsn(Object value) { instruction(); }
+              @Override public void visitIincInsn(int var, int increment) { instruction(); }
+              @Override public void visitTableSwitchInsn(int min, int max, Label dflt, Label... labels) { instruction(); }
+              @Override public void visitLookupSwitchInsn(Label dflt, int[] keys, Label[] labels) { instruction(); }
+              @Override public void visitMultiANewArrayInsn(String desc, int dims) { instruction(); }
 
               @Override
               public void visitInvokeDynamicInsn(String dynName, String dynDesc, Handle bootstrap, Object... args) {
-                ordinal++;
+                instruction();
                 handle(bootstrap);
                 for (Object arg : args) handle(arg);
               }
@@ -131,6 +158,9 @@ public final class CallSites {
             };
           }
         }, 0);
+        sites.addAll(classSites);
+        declared.addAll(classDeclared);
+        ownerSeen |= classOwnerSeen[0];
       } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException malformedClass) {
         failures++;
         System.err.println("PARSE_ERROR entry=" + entry + " error=" + malformedClass.getMessage());
@@ -230,7 +260,7 @@ public final class CallSites {
       String source = sourceName == null ? "source=?" : "source=" + sourceName;
       String line = site.line() < 0 ? "line=?" : "line=" + site.line();
       System.out.println(site.kind() + " targetDescriptor=" + site.targetDescriptor() + " entry=" + site.entry()
-          + " " + source + " " + line + " insn=" + site.ordinal() + " -> " + site.caller());
+          + " bci=" + site.bci() + " " + source + " " + line + " insn=" + site.ordinal() + " -> " + site.caller());
     }
     System.out.println("shown=" + Math.min(limit, sites.size()) + " total=" + sites.size() + " truncated=" + (sites.size() > limit));
     if (scan.failures != 0) {

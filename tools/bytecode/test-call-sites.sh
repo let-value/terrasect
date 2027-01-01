@@ -62,4 +62,34 @@ if run "$work/classes" FixtureTarget '<init>' '()V' >"$work/partial.out" 2>"$wor
 fi
 grep -q 'PARTIAL_SCAN_ERROR' "$work/partial.err"
 grep -q 'PARSE_ERROR' "$work/partial.err"
+mkdir -p "$work/duplicates/a-good" "$work/duplicates/z-bad"
+cat > "$work/duplicates/a-good/Duplicate.java" <<'EOF'
+class Duplicate { static void target() { target(); } }
+EOF
+cat > "$work/duplicates/z-bad/Duplicate.java" <<'EOF'
+class Duplicate { static void target() {} static void target(int n) { target(); int marker = 4660; } }
+EOF
+"$javac" -g:none -d "$work/duplicates/a-good" "$work/duplicates/a-good/Duplicate.java"
+"$javac" -g:none -d "$work/duplicates/z-bad" "$work/duplicates/z-bad/Duplicate.java"
+python3 - "$work/duplicates/z-bad/Duplicate.class" <<'PYCODE'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+data = path.read_bytes()
+marker = bytes.fromhex('11 12 34 3c b1')
+assert data.count(marker) == 1
+path.write_bytes(data.replace(marker, bytes.fromhex('aa 12 34 3c b1')))
+PYCODE
+if run "$work/duplicates/z-bad/Duplicate.class" Duplicate target --all-descriptors >"$work/bad.out" 2>"$work/bad.err"; then
+  echo 'malformed duplicate unexpectedly succeeded' >&2; exit 1
+fi
+grep -Fq 'targetOwnerCoverage=owner-not-in-scan declaredDescriptors=[]' "$work/bad.out"
+grep -Fq 'directCount=0 ' "$work/bad.out"
+grep -q 'PARSE_ERROR' "$work/bad.err"
+if run "$work/duplicates" Duplicate target --all-descriptors >"$work/duplicates.out" 2>"$work/duplicates.err"; then
+  echo 'malformed duplicate scan unexpectedly succeeded' >&2; exit 1
+fi
+grep -Fq 'targetOwnerCoverage=owner-in-scan declaredDescriptors=[()V]' "$work/duplicates.out"
+grep -Fq 'directCount=1 ' "$work/duplicates.out"
+grep -q 'PARSE_ERROR' "$work/duplicates.err"
+grep -q 'PARTIAL_SCAN_ERROR' "$work/duplicates.err"
 echo 'CallSites fixture checks passed'
