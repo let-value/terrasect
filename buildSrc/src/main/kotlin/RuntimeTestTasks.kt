@@ -343,7 +343,10 @@ abstract class MinecraftTestLaunchTask : DefaultTask() {
       if (jars.any { it.name.contains("distanthorizons", ignoreCase = true) }) {
         File(runtime, "config/DistantHorizons.toml").apply {
           parentFile.mkdirs()
-          writeText("[client.advanced.debugging]\nrendererMode=\"DISABLED\"\n")
+          writeText(
+            "[client.advanced.debugging]\nrendererMode=\"DISABLED\"\n" +
+              "[client.advanced.autoUpdater]\nenableAutoUpdater=false\n"
+          )
         }
       }
       val mods =
