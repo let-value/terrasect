@@ -242,6 +242,35 @@ Verified caveats:
 - Its cycle view (symbol-level granularity) can find more SCCs than
   `shape.py` (file-level): Crux reports them at symbol granularity.
 
+### Optional ranked context for cross-file impact
+
+Use lexical search for a precise local error or known textual call site. For
+a broader change involving several related types or methods, try a compact
+ranked context query before widening raw graph results:
+
+```sh
+python3 tools/scip/context.py RegionRegistry.buildTree --top 8
+python3 tools/scip/context.py HeightConstraints CompiledNoiseRegistry --depth 2
+python3 -m unittest discover -s tools/scip/tests
+```
+
+Exact qualified names or full SCIP IDs avoid accidental overload resolution;
+the output labels indexed source freshness and truncated candidate/frontier
+counts, and supplies file/line evidence for selected static **references**.
+It covers common main/test only, even when the index includes E2E; use source
+search for E2E, other versions/loaders, and unindexed sources. Java documents
+without indexed text have unknown freshness. The ranking is heuristic, not
+exhaustive callers or runtime proof. Inspect source and use Crux or lexical
+search for omitted or ambiguous evidence.
+
+On a six-run registry impact pilot (Terra/Luna, raw search vs Crux vs ranked
+context), ranked context reduced aggregate input by about 33% and 28%
+respectively versus raw search; both found relevant callers and the correct
+reentrant-cycle semantics. On a precise biome-key repair task, the graph
+conditions cost more and normal search was sufficient. Use the tool only when
+the task benefits from cross-file context; these small pilots are not a
+general efficiency or correctness guarantee.
+
 ### Optional legacy code-facts DB: Glean
 
 Glean (Meta) stores SCIP-derived facts in a queryable database with the Angle
