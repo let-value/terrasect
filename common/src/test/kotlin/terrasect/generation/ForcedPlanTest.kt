@@ -64,6 +64,40 @@ class ForcedPlanTest {
   }
 
   @Test
+  fun `anchor translates sites before indexing starts and bans`() {
+    val budgets = longArrayOf(30000)
+    val raw = buildForcedPlan(SEED, circle, budgets, 1000, 1000).sites.single()
+    val offsetX = 2003
+    val offsetZ = 2011
+    val plan = buildForcedPlan(SEED, circle, budgets, 1000, 1000, offsetX, offsetZ)
+    val site = plan.sites.single()
+    val x = raw.blockX - offsetX
+    val z = raw.blockZ - offsetZ
+    assertTrue(x < 0 && z < 0)
+    assertEquals(x to z, site.blockX to site.blockZ)
+    assertEquals(raw.index, site.index)
+    assertEquals(raw.radius, site.radius)
+    val cx = Math.floorDiv(x, 16)
+    val cz = Math.floorDiv(z, 16)
+    assertEquals(cx to cz, site.chunkX to site.chunkZ)
+    assertEquals(listOf(site), plan.startsAt(cx, cz))
+    assertTrue(plan.startsAt(raw.chunkX, raw.chunkZ).isEmpty())
+    assertFalse(plan.isBanned(raw.chunkX, raw.chunkZ))
+
+    val reach = site.radius.toInt() / 16 + 2
+    for (chunkX in cx - reach..cx + reach) {
+      for (chunkZ in cz - reach..cz + reach) {
+        val left = chunkX * 16
+        val top = chunkZ * 16
+        val dx = x - x.coerceIn(left, left + 15)
+        val dz = z - z.coerceIn(top, top + 15)
+        val expected = hypot(dx.toDouble(), dz.toDouble()) <= raw.radius.toDouble()
+        assertEquals(expected, plan.isBanned(chunkX, chunkZ), "ban at $chunkX,$chunkZ")
+      }
+    }
+  }
+
+  @Test
   fun `start chunk maps back to the site`() {
     val plan = buildForcedPlan(SEED, circle, longArrayOf(30000), 1000, 1000)
     val site = plan.sites.single()

@@ -118,7 +118,7 @@ private fun baseline(server: MinecraftServer, target: String): AnchorControl {
     id, center.centerX, center.centerZ, site.blockX, site.blockZ, position, site.radius,
     sameOwner, decision.starts.map { it.entry.id }, decision.banned, valid,
   )
-  check(sameOwner && decision.starts.any { it.entry.id == VILLAGE } && decision.banned && valid) {
+  check(sameOwner && decision.starts.any { sameSite(it, plan) } && decision.banned && valid) {
     "inconclusive: OFF did not provide a valid owned forced-site control"
   }
   return AnchorControl(site, id, center.centerX to center.centerZ, server.overworld().seed)
@@ -135,17 +135,16 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
   val expected = ChunkPos(x shr 4, z shr 4)
   val raw = ChunkPos(control.site.chunkX, control.site.chunkZ)
   val nonaligned = ox % 16 != 0 || oz % 16 != 0
-  val negative = x < 0 || z < 0
   log.info(
     "forced anchor ON: address={} center=({}, {}) offset=({}, {}) expected=({}, {}) chunk={} rawChunk={} " +
-      "nonaligned={} negative={}",
-    id, center.centerX, center.centerZ, ox, oz, x, z, expected, raw, nonaligned, negative,
+      "nonaligned={}",
+    id, center.centerX, center.centerZ, ox, oz, x, z, expected, raw, nonaligned,
   )
   check(server.overworld().seed == control.seed && id == control.address) { "inconclusive: seed/address changed" }
   check((center.centerX to center.centerZ) == (control.center.first - ox to control.center.second - oz)) {
     "inconclusive: locator did not map the same instance"
   }
-  check(expected != raw && chunkAddress(ctx, target, expected) == id) {
+  check(nonaligned && expected != raw && chunkAddress(ctx, target, expected) == id) {
     "inconclusive: translated start chunk does not distinguish owned target translation"
   }
   val plan = planAt(ctx, center.centerX, center.centerZ)
@@ -153,7 +152,7 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
   val decision = forced.query(ctx.traverser, ctx.cache, expected.x, expected.z)
   val rawDecision = forced.query(ctx.traverser, ctx.cache, raw.x, raw.z)
   val valid = validStart(server, plan, expected)
-  val start = decision.starts.any { it.entry.id == VILLAGE }
+  val start = decision.starts.any { sameSite(it, plan) }
   log.info(
     "forced anchor observed: plannerSite=({}, {}) radius={} expectedStarts={} expectedBanned={} " +
       "expectedValid={} rawStarts={} rawBanned={}",
@@ -161,13 +160,21 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
     valid, rawDecision.starts.map { it.entry.id }, rawDecision.banned,
   )
   val banMatches = checkBanWitness(ctx, target, control, x, z)
-  if (!nonaligned) log.info("inconclusive subcase: anchor shift happens to be chunk aligned")
-  if (!negative) log.info("inconclusive subcase: translated site has no negative coordinate")
-  if (banMatches == null) log.info("inconclusive subcase: no same-instance discriminatory ban witness")
+  check((plan.site.blockX to plan.site.blockZ) == (x to z)) { "planner site did not translate to ($x, $z)" }
+  check(plan.site.index == control.site.index && plan.site.radius == control.site.radius) {
+    "anchor changed forced site identity or radius"
+  }
   check(start && decision.banned && valid) { "anchored forced start missing at translated world chunk $expected" }
+  check(rawDecision.starts.none { sameSite(it, plan) }) {
+    "anchored plan still indexed the same site at raw generator chunk $raw"
+  }
   check(banMatches != false) { "anchored forced-site radius uses the wrong coordinate space" }
   check(banMatches != null) { "inconclusive: no same-instance discriminatory ban witness" }
 }
+
+private fun sameSite(a: ForcedStructureStart, b: ForcedStructureStart): Boolean =
+  a.entry.holder == b.entry.holder && a.site.index == b.site.index &&
+    a.site.blockX == b.site.blockX && a.site.blockZ == b.site.blockZ && a.site.radius == b.site.radius
 
 private fun touches(position: ChunkPos, x: Int, z: Int, radius: Float): Boolean {
   val minX = position.x shl 4

@@ -111,6 +111,8 @@ private constructor(
         spec.budgets,
         step.centerX,
         step.centerZ,
+        step.traverser.offsetX,
+        step.traverser.offsetZ,
       )
     }
   }
