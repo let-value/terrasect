@@ -254,3 +254,13 @@ Terrasect favors direct, low-magic code. Apply these guardrails when editing sou
 - Remove obsolete code when replacing functionality so the codebase stays singular and easy to follow.
 
 See `AGENTS.md`/`CLAUDE.md` for the standing architecture decisions (settled by prior audit review) that should not be re-litigated without an explicit request.
+
+### Region tree build lifetime
+
+Configure a `RegionRegistry` completely and safely publish it before building trees; do not mutate
+its drafts, builders, or strategy settings concurrently with builds. Child recursion and strategy
+build callbacks run synchronously and share the active ancestry for that registry and thread. A
+repeated active name produces an empty region, while a name on another completed branch can be
+built again. Independent threads have separate ancestry markers, but this isolation does not make
+builders or arbitrary strategy callbacks thread-safe. Production tree registration is synchronous;
+this does not claim that production builds run concurrently.
