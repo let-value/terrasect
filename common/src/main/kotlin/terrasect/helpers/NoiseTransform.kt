@@ -89,24 +89,26 @@ class NoiseTransform(val operations: List<Operation>) {
           is Add,
           is Multiply,
           is Remap -> Bounds.ordered(op.apply(result.min), op.apply(result.max))
-          is Map ->
-            when (op.type) {
-              MapType.ABS,
-              MapType.SQUARE -> {
-                val ends = Bounds.ordered(op.apply(result.min), op.apply(result.max))
-                if (result.min <= 0.0 && result.max >= 0.0) Bounds(0.0, ends.max) else ends
-              }
-              MapType.INVERT ->
-                if (result.min <= 0.0 && result.max >= 0.0) Bounds.FULL
-                else Bounds.ordered(op.apply(result.min), op.apply(result.max))
-              MapType.SQUEEZE -> Bounds(-0.5, 0.5)
-              else -> Bounds.ordered(op.apply(result.min), op.apply(result.max))
-            }
+          is Map -> mapBounds(op, result)
           else -> Bounds.FULL
         }
     }
     return result
   }
+
+  private fun mapBounds(op: Map, input: Bounds): Bounds =
+    when (op.type) {
+      MapType.ABS,
+      MapType.SQUARE -> {
+        val ends = Bounds.ordered(op.apply(input.min), op.apply(input.max))
+        if (input.min <= 0.0 && input.max >= 0.0) Bounds(0.0, ends.max) else ends
+      }
+      MapType.INVERT ->
+        if (input.min <= 0.0 && input.max >= 0.0) Bounds.FULL
+        else Bounds.ordered(op.apply(input.min), op.apply(input.max))
+      MapType.SQUEEZE -> Bounds(-0.5, 0.5)
+      else -> Bounds.ordered(op.apply(input.min), op.apply(input.max))
+    }
 
   fun isEmpty(): Boolean = operations.isEmpty()
 
