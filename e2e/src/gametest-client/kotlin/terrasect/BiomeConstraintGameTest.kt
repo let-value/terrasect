@@ -13,6 +13,7 @@ import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
+import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
 import terrasect.instrumentation.InMemoryBackend
@@ -26,21 +27,27 @@ private val log = LoggerFactory.getLogger("BiomeConstraintGameTest")
 
 private const val SEED = "biome-constraints"
 private const val DISABLED_PRESET = "__disabled__"
-private const val BLOCK_DESERT_PRESET = "biome_constraint_block_desert"
+private const val BLOCK_BIOME_PRESET = "biome_constraint_block_observed_biome"
 private const val SETTLE_TICKS = 40
 
 private val SCAN_RADIUS = 128
 private val SAMPLE_STEP = 4
+private val BIOME_ID = Regex("[a-z0-9_.-]+:[a-z0-9/._-]+")
+private val EXPECTED_SAMPLE_COUNT =
+  (SCAN_RADIUS * 2 / SAMPLE_STEP + 1) * (SCAN_RADIUS * 2 / SAMPLE_STEP + 1)
 
 private val SCREENSHOTS_BASE: Path by lazy {
   e2eScreenshotsBase(object {}.javaClass)
 }
 
-private fun registerBlockDesertPreset() {
-  PresetRegistry.presets[BLOCK_DESERT_PRESET] =
+private fun registerBlockBiomePreset(biomeId: String) {
+  require(BIOME_ID.matches(biomeId)) {
+    "Invalid biome resource ID selected from vanilla sample: $biomeId"
+  }
+  PresetRegistry.presets[BLOCK_BIOME_PRESET] =
     RegionRegistry().apply {
       setRoot("minecraft:overworld", "overworld_root")
-      region("overworld_root").biomes { blockNames("minecraft:desert") }
+      region("overworld_root").biomes { blockNames(biomeId) }
     }
 }
 
@@ -138,8 +145,9 @@ private fun runBiomeProbe(
               level
                 .getBiome(BlockPos(bx, 64, bz))
                 .unwrapKey()
-                .map { it.toString() }
-                .orElse("unknown")
+                .map { ResourceKeyCompat.getKeyId(it) }
+                .orElseThrow { IllegalStateException("Unkeyed biome at ($bx, 64, $bz)") }
+            require(BIOME_ID.matches(biome)) { "Invalid biome ID $biome at ($bx, 64, $bz)" }
             biomeCounts[biome] = (biomeCounts[biome] ?: 0) + 1
           }
         }
@@ -172,9 +180,8 @@ private fun biomeEventCount(event: TerrasectMetricEvent): Long =
     }
     .sumOf { it.value }
 
-// Vanilla baseline vs. blockNames("minecraft:desert"): proves per-name biome blocking on the real
-// climate read path. Desert biomes are replaced by the nearest admitted climate entry; other biomes
-// remain unaffected. Evidence: BIOME_APPLIED > 0 (admission ran) + constrained desert count = 0.
+// The blocked name is selected deterministically from the vanilla sample so the positive control
+// proves that the exact same coordinate grid contains a biome the constraint can reject.
 @Suppress("UnstableApiUsage")
 object BiomeConstraintBlockByNameGameTest : FabricClientGameTest {
   override fun runTest(context: ClientGameTestContext) {
@@ -182,6 +189,8 @@ object BiomeConstraintBlockByNameGameTest : FabricClientGameTest {
 
     val screenshotDir = SCREENSHOTS_BASE.resolve("BiomeConstraintBlockByNameTest")
     val previousBackend = enableBiomeInstrumentation()
+    val previousPresetId = PresetRegistry.forcePresetId
+    val previousPreset = PresetRegistry.presets[BLOCK_BIOME_PRESET]
 
     try {
       val vanillaCounts =
@@ -193,47 +202,81 @@ object BiomeConstraintBlockByNameGameTest : FabricClientGameTest {
           screenshotDir.resolve("vanilla"),
         )
 
+      assertEquals(
+        EXPECTED_SAMPLE_COUNT,
+        vanillaCounts.values.sum(),
+        "[block_by_name] vanilla probe must complete the full matched coordinate grid.",
+      )
+      val blockedBiomeId =
+        vanillaCounts.entries
+          .filter { it.value > 0 }
+          .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+          .firstOrNull()
+          ?.key
+          ?: error("[block_by_name] vanilla probe found no named biome: $vanillaCounts")
+      val vanillaBlockedBiome = vanillaCounts.getValue(blockedBiomeId)
+      assertTrue(
+        vanillaBlockedBiome > 0,
+        "[block_by_name] positive control must contain $blockedBiomeId at matched sample coordinates.",
+      )
+
       Instr.reset()
-      registerBlockDesertPreset()
+      registerBlockBiomePreset(blockedBiomeId)
       val constrainedCounts =
         runBiomeProbe(
           context,
-          BLOCK_DESERT_PRESET,
-          "block_desert",
-          "blocked_desert",
+          BLOCK_BIOME_PRESET,
+          "block_biome_" + blockedBiomeId.substringAfter(':').replace('/', '_'),
+          "blocked_biome",
           screenshotDir.resolve("blocked"),
         )
+
+      assertEquals(
+        EXPECTED_SAMPLE_COUNT,
+        constrainedCounts.values.sum(),
+        "[block_by_name] constrained probe must complete the full matched coordinate grid.",
+      )
 
       val appliedCount = biomeEventCount(TerrasectMetricEvent.BIOME_APPLIED)
       val rejectedCount = biomeEventCount(TerrasectMetricEvent.BIOME_REJECTED)
       val fallbackCount = biomeEventCount(TerrasectMetricEvent.BIOME_FALLBACK_APPLIED)
-      val vanillaDesert = vanillaCounts["minecraft:desert"] ?: 0
-      val constrainedDesert = constrainedCounts["minecraft:desert"] ?: 0
+      val constrainedBlockedBiome = constrainedCounts[blockedBiomeId] ?: 0
 
       log.info(
-        "[block_by_name] summary: vanilla_desert={} constrained_desert={} BIOME_APPLIED={} BIOME_REJECTED={} BIOME_FALLBACK={}",
-        vanillaDesert,
-        constrainedDesert,
+        "[block_by_name] summary: blocked_biome={} vanilla_count={} constrained_count={} " +
+          "BIOME_APPLIED={} BIOME_REJECTED={} BIOME_FALLBACK={}",
+        blockedBiomeId,
+        vanillaBlockedBiome,
+        constrainedBlockedBiome,
         appliedCount,
         rejectedCount,
         fallbackCount,
       )
 
+      assertEquals(
+        0,
+        constrainedBlockedBiome,
+        "[block_by_name] blockNames($blockedBiomeId) must produce zero matching biomes in the " +
+          "matched sampled area; found $constrainedBlockedBiome (rejected=$rejectedCount, " +
+          "fallback=$fallbackCount). Other biomes in constrained world: $constrainedCounts.",
+      )
       assertTrue(
         appliedCount > 0,
         "[block_by_name] BIOME_APPLIED counter must be > 0 — the biome admission read path was " +
           "exercised in the constrained world (got $appliedCount). Vanilla biomes: $vanillaCounts.",
       )
-      assertEquals(
-        0,
-        constrainedDesert,
-        "[block_by_name] blockNames(minecraft:desert) must produce zero desert biomes in the " +
-          "sampled area; found $constrainedDesert (rejected=$rejectedCount, " +
-          "fallback=$fallbackCount). Other biomes in constrained world: $constrainedCounts.",
+      assertTrue(
+        rejectedCount > 0 && fallbackCount > 0,
+        "[block_by_name] blocking $blockedBiomeId must reject and replace sampled selections " +
+          "(rejected=$rejectedCount, fallback=$fallbackCount).",
       )
     } finally {
-      PresetRegistry.forcePresetId = null
-      PresetRegistry.presets.remove(BLOCK_DESERT_PRESET)
+      PresetRegistry.forcePresetId = previousPresetId
+      if (previousPreset == null) {
+        PresetRegistry.presets.remove(BLOCK_BIOME_PRESET)
+      } else {
+        PresetRegistry.presets[BLOCK_BIOME_PRESET] = previousPreset
+      }
       restoreBiomeInstrumentation(previousBackend)
     }
   }
