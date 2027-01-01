@@ -69,7 +69,7 @@ class ForcedPlanTest {
     val raw = buildForcedPlan(SEED, circle, budgets, 1000, 1000).sites.single()
     val offsetX = 2003
     val offsetZ = 2011
-    val plan = buildForcedPlan(SEED, circle, budgets, 1000, 1000, offsetX, offsetZ)
+    val plan = buildForcedPlan(SEED, circle, budgets, 1000, 1000, offsetX to offsetZ)
     val site = plan.sites.single()
     val x = raw.blockX - offsetX
     val z = raw.blockZ - offsetZ

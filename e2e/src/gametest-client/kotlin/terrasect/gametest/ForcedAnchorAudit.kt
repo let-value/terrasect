@@ -81,9 +81,6 @@ private fun address(ctx: DimensionContext, target: String, x: Int, z: Int): List
   return List(step.id.position()) { step.id.get(it) }
 }
 
-private fun chunkAddress(ctx: DimensionContext, target: String, pos: ChunkPos): List<Byte>? =
-  address(ctx, target, (pos.x shl 4) + 8, (pos.z shl 4) + 8)
-
 private fun planAt(ctx: DimensionContext, x: Int, z: Int): ForcedStructureStart {
   val rules = ctx.traverser.traverse(x, z, ctx.cache).region.structures
   check(rules?.selection?.evaluate(VILLAGE, null) == false) { "inconclusive: random village not blocked" }
@@ -109,7 +106,7 @@ private fun baseline(server: MinecraftServer, target: String): AnchorControl {
   val plan = planAt(ctx, center.centerX, center.centerZ)
   val site = plan.site
   val position = ChunkPos(site.chunkX, site.chunkZ)
-  val sameOwner = chunkAddress(ctx, target, position) == id
+  val sameOwner = address(ctx, target, position.middleBlockX, position.middleBlockZ) == id
   val decision = ctx.forcedStructures!!.query(ctx.traverser, ctx.cache, position.x, position.z)
   val valid = validStart(server, plan, position)
   log.info(
@@ -144,7 +141,10 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
   check((center.centerX to center.centerZ) == (control.center.first - ox to control.center.second - oz)) {
     "inconclusive: locator did not map the same instance"
   }
-  check(nonaligned && expected != raw && chunkAddress(ctx, target, expected) == id) {
+  check(
+    nonaligned && expected != raw &&
+      address(ctx, target, expected.middleBlockX, expected.middleBlockZ) == id,
+  ) {
     "inconclusive: translated start chunk does not distinguish owned target translation"
   }
   val plan = planAt(ctx, center.centerX, center.centerZ)
@@ -201,7 +201,7 @@ private fun checkBanWitness(
     ChunkPos(cx, cz), ChunkPos(site.chunkX, site.chunkZ),
   )
   val witness = candidates.firstOrNull { position ->
-    chunkAddress(ctx, target, position) == control.address &&
+    address(ctx, target, position.middleBlockX, position.middleBlockZ) == control.address &&
       touches(position, x, z, site.radius) != touches(position, site.blockX, site.blockZ, site.radius)
   } ?: return null
   val translated = touches(witness, x, z, site.radius)
