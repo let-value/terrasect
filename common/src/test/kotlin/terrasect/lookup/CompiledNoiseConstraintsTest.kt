@@ -222,6 +222,17 @@ class CompiledNoiseRegistryTest {
   }
 
   @Test
+  fun `binding retains requested selector rather than resolved fallback`() {
+    val root = Region("root", 1000, emptySet(), noise = noise("erosion" to 2.0))
+    val registry = CompiledNoiseRegistry.build(root)!!
+    val binding = registry.bind("minecraft:overworld/erosion")!!
+    assertTrue(binding.includesSelector("minecraft:overworld/erosion"))
+    assertTrue(binding.includesSelector("overworld/erosion"))
+    assertTrue(binding.includesSelector("erosion"))
+    assertFalse(binding.includesSelector("continents"))
+  }
+
+  @Test
   fun `blendWidth is accessible through returned NoiseConstraints`() {
     val constraints =
       NoiseConstraints.builder()

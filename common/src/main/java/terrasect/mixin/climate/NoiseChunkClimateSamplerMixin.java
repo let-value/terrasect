@@ -1,23 +1,42 @@
 package terrasect.mixin.climate;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import java.util.List;
 import net.minecraft.world.level.biome.Climate;
-import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.DensityFunction;
+import net.minecraft.world.level.levelgen.NoiseChunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import terrasect.extender.ClimateSamplerExtender;
 import terrasect.extender.NoiseChunkExtender;
-import terrasect.generation.ChunkContext;
 import terrasect.handler.NoiseHandler;
 
 @Mixin(NoiseChunk.class)
 public class NoiseChunkClimateSamplerMixin {
-  @ModifyVariable(method = "cachedClimateSampler", at = @At("HEAD"), argsOnly = true)
-  private NoiseRouter terrasect$wrapClimateRouter(NoiseRouter router) {
+  @WrapOperation(
+      method = "cachedClimateSampler",
+      at = @At(value = "NEW", target = "net/minecraft/world/level/biome/Climate$Sampler"))
+  private Climate.Sampler terrasect$wrapClimateRoots(
+      DensityFunction temperature,
+      DensityFunction vegetation,
+      DensityFunction continents,
+      DensityFunction erosion,
+      DensityFunction depth,
+      DensityFunction ridges,
+      List<Climate.ParameterPoint> spawnTargets,
+      Operation<Climate.Sampler> original) {
     var chunk = ((NoiseChunkExtender) this).terrasect$getChunk();
-    ChunkContext context = chunk == null ? null : chunk.terrasect$getContext();
-    return NoiseHandler.wrapClimateSamplerRouter(router, context);
+    var context = chunk == null ? null : chunk.terrasect$getContext();
+    return original.call(
+        NoiseHandler.wrapClimateOutput(temperature, "temperature", context),
+        NoiseHandler.wrapClimateOutput(vegetation, "vegetation", context),
+        NoiseHandler.wrapClimateOutput(continents, "continents", context),
+        NoiseHandler.wrapClimateOutput(erosion, "erosion", context),
+        NoiseHandler.wrapClimateOutput(depth, "depth", context),
+        NoiseHandler.wrapClimateOutput(ridges, "ridges", context),
+        spawnTargets);
   }
 
   @ModifyReturnValue(method = "cachedClimateSampler", at = @At("RETURN"))
