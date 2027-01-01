@@ -24,8 +24,8 @@ class NoiseBinding(private val table: IdentityHashMap<Region, ResolvedNoise>) {
       val difference = Bounds.ordered(transformed.min - input.max, transformed.max - input.min)
       val blended =
         Bounds.ordered(
-          Math.nextDown(input.min + minOf(0.0, Math.nextDown(difference.min))),
-          Math.nextUp(input.max + maxOf(0.0, Math.nextUp(difference.max))),
+          input.min + minOf(0.0, difference.min),
+          input.max + maxOf(0.0, difference.max),
         )
       result = result.union(blended)
     }

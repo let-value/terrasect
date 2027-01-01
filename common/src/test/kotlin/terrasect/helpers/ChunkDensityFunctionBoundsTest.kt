@@ -183,6 +183,21 @@ class ChunkDensityFunctionBoundsTest {
   }
 
   @Test
+  fun `partial blend retains finite maximum bound`() {
+    SharedConstants.tryDetectVersion()
+    Bootstrap.bootStrap()
+    val region = Region.empty("finite")
+    val binding =
+      NoiseBinding(
+        IdentityHashMap<Region, ResolvedNoise>().apply {
+          put(region, ResolvedNoise(NoiseTransform.builder().add(Double.MAX_VALUE).build(), 1f))
+        }
+      )
+    val density = ChunkDensityFunction(DensityFunctions.constant(0.0), binding, ChunkContext(), 1)
+    assertEquals(Double.MAX_VALUE, density.maxValue())
+  }
+
+  @Test
   fun `partial blend bounds cover subtraction overflow`() {
     val region = Region.empty("overflow")
     val binding =
