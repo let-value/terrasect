@@ -4,6 +4,7 @@
 #
 # Usage:
 #   tools/scip/index.sh                  # index :common:<active> main + test sources
+#   tools/scip/index.sh --e2e            # include active 26.2.x GameTests
 #   tools/scip/index.sh <gradle tasks>   # index custom task list instead
 #
 # Requires: JDK 17+, scip-java on PATH or at ~/.local/bin/scip-java, and
@@ -36,17 +37,56 @@ if [[ -z "$VERSION" ]]; then
   exit 1
 fi
 
-if [[ $# -gt 0 ]]; then
-  TASKS=("$@")
-else
-  # clean first: up-to-date compile tasks produce no SCIP shards or Kotlin
-  # config dumps, so the index would silently miss everything.
-  TASKS=(":common:${VERSION}:clean" ":common:${VERSION}:testClasses")
+WORKERS="${SCIP_MAX_WORKERS:-2}"
+if [[ ! "$WORKERS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "SCIP_MAX_WORKERS must be a positive integer" >&2
+  exit 1
 fi
 
+E2E=false
+if [[ "${1:-}" == "--e2e" ]]; then
+  E2E=true
+  shift
+  if [[ "$VERSION" != "26.2.x" || $# -ne 0 ]]; then
+    echo "--e2e supports active version 26.2.x only and cannot be combined with custom tasks" >&2
+    exit 1
+  fi
+fi
+
+GRADLE_FLAGS=(--no-parallel "--max-workers=$WORKERS" --no-build-cache --no-configuration-cache)
+if [[ $# -gt 0 ]]; then
+  for arg in "$@"; do
+    task="${arg##*:}"
+    case "$task" in
+      c|cl|cle|clea|clean*|--build-cache|--configuration-cache|--parallel|--max-workers|--max-workers=*|--e2e)
+        echo "Unsupported custom argument '$arg': run clean separately; use SCIP_MAX_WORKERS to set workers" >&2
+        exit 1 ;;
+    esac
+  done
+  TASKS=("$@" --rerun-tasks)
+else
+  CLEAN=(":common:${VERSION}:clean")
+  TASKS=(":common:${VERSION}:testClasses")
+  if $E2E; then
+    CLEAN+=(":e2e:${VERSION}:clean")
+    TASKS+=(":e2e:${VERSION}:compileGametestKotlin" ":e2e:${VERSION}:compileGametestJava")
+  fi
+  echo "==> Cleaning ${CLEAN[*]}" >&2
+  ./gradlew "${GRADLE_FLAGS[@]}" "${CLEAN[@]}"
+fi
+
+TMP_DIR="$(mktemp -d "${PWD}/.scip-index.XXXXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+mkdir "$TMP_DIR/targetroot"
 echo "==> Indexing ${TASKS[*]}" >&2
 if [[ -x "$SCIP_JAVA" ]]; then
-  exec "$SCIP_JAVA" index -- "${TASKS[@]}"
+  SCIP_COMMAND=("$SCIP_JAVA")
 else
-  exec java -jar "$SCIP_JAVA" index -- "${TASKS[@]}"
+  SCIP_COMMAND=(java -jar "$SCIP_JAVA")
 fi
+"${SCIP_COMMAND[@]}" index --output "$TMP_DIR/index.scip" --targetroot "$TMP_DIR/targetroot" -- "${GRADLE_FLAGS[@]}" "${TASKS[@]}"
+if [[ ! -s "$TMP_DIR/index.scip" ]]; then
+  echo "Indexer produced no output; previous index.scip preserved" >&2
+  exit 1
+fi
+mv -f "$TMP_DIR/index.scip" index.scip

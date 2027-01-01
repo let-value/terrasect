@@ -30,12 +30,20 @@ tools/scip/install-cli.sh             # installs the pinned `scip` query CLI
 
 The `scip-java` service (image pinned to `0.14.2`, JDK 25) runs
 `tools/scip/index.sh`, which scopes the index to the active development
-version — `:common:<active>:clean` + `:common:<active>:testClasses`, with
+version — `:common:<active>:testClasses`, with
 `<active>` read from `stonecutter.gradle.kts`. The same script works on a host
 with `scip-java` on PATH. The service keeps its Gradle home in the
 `scip-gradle-home` volume so the Minecraft/Fabric dependency graph downloads
 once instead of on every run (the image's documented default otherwise). The
-first run is slow — cold volume plus clean compile; later runs reuse both.
+first run is slow — cold volume plus clean compile; later runs reuse dependencies.
+
+`tools/scip/index.sh --e2e` also indexes the E2E GameTest source set, supported
+only when the active version is `26.2.x`. In Compose, run
+`docker compose run --rm scip-java bash tools/scip/index.sh --e2e`.
+Set `SCIP_MAX_WORKERS` to a positive integer to change the default of two Gradle
+workers. For a custom scope, pass Gradle tasks and options to the script instead
+of `--e2e`; custom tasks are forced to rerun. Run any necessary clean separately:
+explicit clean tasks are rejected, and custom tasks must not depend on clean.
 
 How indexing works: `scip-java index` injects a Gradle init script that
 attaches a SCIP javac plugin and dumps a source/classpath config after each
@@ -43,8 +51,14 @@ Kotlin compile task; the configs are then indexed in-process with the Kotlin
 Analysis API. The init script hooks `allprojects`, so Stonecutter's
 version-qualified projects are covered — validated: the `scipKotlinConfigs`
 task fires for main and test compiles and all shards aggregate into
-`index.scip`. The `clean` first is required because up-to-date compile tasks
-emit no index shards. `buildSrc` gets indexed as a side effect (including
+`index.scip`. A separate Gradle invocation cleans the selected default projects
+before indexing, and the indexed build disables the build and configuration
+caches. This matters
+for E2E: configuration generates GameTest sources under `build/processed`,
+which a clean in the same invocation would delete. Each run uses a fresh target
+root and temporary output; failure or missing/empty output preserves the previous
+index, which is replaced only after success. A nonempty index is not proof that
+all intended sources were indexed. `buildSrc` gets indexed as a side effect (including
 generated DSL accessors — filter those out at query time by `relative_path`).
 
 ### Querying
@@ -301,9 +315,12 @@ takes the bare name (`terrasect`, no `/0`).
   container stack, disproportionate for a single-repo mod.
 
 The index is a snapshot: rebuild with `docker compose run --rm scip-java`
-after large refactors or when queries return stale results. It covers the
-active version's sources; other matrix versions share those sources via
-Stonecutter, so the index is representative for navigation.
+after large refactors or when queries return stale results. The default covers
+common main and test sources for the active version, not the entire version
+matrix. E2E indexing can report generated paths under
+`e2e/versions/26.2.x/build/processed/gametest-client/kotlin/`; these are build
+outputs and may differ from tracked originals after preprocessing. Do not map
+them to tracked paths without checking their contents for the version in use.
 
 ### Version pins & re-verification
 
