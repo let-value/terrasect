@@ -28,6 +28,39 @@ import terrasect.strategies.VoronoiStrategy
 
 class TerrasectTomlTest {
   @Test
+  fun `height round trips zero and normalized ranges and omits empty builders`() {
+    val preset =
+      RegionRegistry().apply {
+        setRoot("minecraft:overworld", "root")
+        region("root").height { exact(0) }
+        region("range").height { range(30, -10) }
+        region("empty").height {}
+      }
+    val toml = TerrasectTomlWriter.write(preset)
+    val parsed = TerrasectToml.parsePreset(toml)
+    val zero = parsed.buildTree("root").height!!
+    val range = parsed.buildTree("range").height!!
+    assertAll(
+      { assertEquals(0, zero.minY) },
+      { assertNull(zero.maxY) },
+      { assertEquals(-10, range.minY) },
+      { assertEquals(30, range.maxY) },
+      { assertNull(parsed.buildTree("empty").height) },
+      { assertFalse("[regions.empty.height]" in toml) },
+    )
+  }
+
+  @Test
+  fun `malformed height tables remain errors`() {
+    val invalid = listOf("", "exact = 0\nrange = [1, 2]", "range = [1]", "exact = \"zero\"")
+    for (contents in invalid) {
+      assertThrows(TerrasectConfigException::class.java) {
+        TerrasectToml.parsePreset(minimalPreset("[regions.root]\n[regions.root.height]\n$contents"))
+      }
+    }
+  }
+
+  @Test
   fun `main config parses logging and instrumentation overrides`() {
     val config =
       TerrasectToml.parseConfig(

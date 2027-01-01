@@ -116,7 +116,9 @@ object TerrasectTomlWriter {
         table("climate") { climate(builder.climateBuilder.build()) }
       }
       if (builder.heightLazyBuilder.isInitialized()) {
-        table("height") { height(builder.heightBuilder.build()) }
+        builder.heightBuilder.buildOrNull()?.let { constraints ->
+          table("height") { height(constraints) }
+        }
       }
       if (builder.noiseLazyBuilder.isInitialized()) {
         table("noise") {
