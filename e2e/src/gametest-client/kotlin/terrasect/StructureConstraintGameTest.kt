@@ -96,6 +96,7 @@ private fun runStructureProbes(context: ClientGameTestContext, label: String, sc
   try {
     game.server.runOnServer(
       FailableConsumer<MinecraftServer, Exception> { server ->
+        if (PresetRegistry.forcePresetId == HIGH_DENSITY_PRESET) checkOrdinarySpacingLocate(server)
         server.playerList.players[0].teleportTo(8.0, 100.0, 8.0)
       }
     )
