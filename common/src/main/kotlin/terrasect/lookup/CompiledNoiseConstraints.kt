@@ -41,10 +41,10 @@ private constructor(private val constraints: IdentityHashMap<Region, NoiseConstr
 
   fun size(): Int = constraints.size
 
-  fun bind(key: String, shortKey: String): NoiseBinding? {
+  fun bind(key: String): NoiseBinding? {
     val table = IdentityHashMap<Region, ResolvedNoise>()
     for ((region, noise) in constraints) {
-      val transform = noise.resolveTransform(key, shortKey) ?: continue
+      val transform = noise.resolveTransform(key) ?: continue
       table[region] = ResolvedNoise(transform, noise.blendWidth)
     }
     return if (table.isEmpty()) null else NoiseBinding(table)

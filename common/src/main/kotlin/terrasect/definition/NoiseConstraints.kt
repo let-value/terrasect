@@ -15,8 +15,12 @@ class NoiseConstraints(
 
   fun hasAnyConstraints(): Boolean = noises.isNotEmpty() || densityFunctions.isNotEmpty()
 
-  fun resolveTransform(key: String, shortKey: String): NoiseTransform? =
-    densityFunctions[key] ?: noises[key] ?: densityFunctions[shortKey] ?: noises[shortKey]
+  fun resolveTransform(key: String): NoiseTransform? {
+    val path = key.substringAfter(':')
+    return sequenceOf(key, path, path.substringAfterLast('/'))
+      .distinct()
+      .firstNotNullOfOrNull { densityFunctions[it] ?: noises[it] }
+  }
 
   class Builder {
     private val noises = mutableMapOf<String, NoiseTransform>()
