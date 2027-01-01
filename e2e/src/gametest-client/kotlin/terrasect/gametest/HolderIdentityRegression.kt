@@ -58,20 +58,25 @@ internal fun checkRegisteredHolderIdentity(server: MinecraftServer) {
   failures += rows.mapNotNull { runHolderRow(server, it, false) }
   checkMappedHolderEquality(equalA, equalB, unequalB)
   check(failures.isEmpty()) { "registered density holder identity mismatches: $failures" }
-  checkSharedCacheReuse(server, equalA)
+  checkSharedCacheReuse(server, equalA, equalB)
 }
 
-private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunction) {
+private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunction, inner: DensityFunction) {
   val level = server.overworld()
   val generator = level.chunkSource.generator as NoiseBasedChunkGenerator
   val cacheClass = Class.forName("net.minecraft.world.level.levelgen.NoiseChunk\$CacheOnce")
   val lastArray = cacheClass.getDeclaredField("lastArray").apply { isAccessible = true }
   val wrapped = NoiseChunk::class.java.getDeclaredField("wrapped").apply { isAccessible = true }
   val full = NoiseChunk::class.java.getDeclaredField("fullNoiseDensity").apply { isAccessible = true }
+  val registry = MappedRegistry<DensityFunction>(Registries.DENSITY_FUNCTION, Lifecycle.stable())
+  val outer = Registry.registerForHolder(registry, Identifier.fromNamespaceAndPath("probe_a", "equal"), inner)
+  registry.freeze()
+  val nested: DensityFunction = DensityFunctions.HolderHolder(outer)
   val rows = listOf(
     Triple("native", DensityFunctions.constant(0.25), false),
     Triple("keyed-neutral", keyed, false),
     Triple("keyed-bound", keyed, true),
+    Triple("keyed-nested", nested, true),
   )
   for ((name, input, constrained) in rows) {
     val marker = DensityFunctions.cacheOnce(input)
@@ -82,6 +87,9 @@ private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunctio
     check(add.argument1() === add.argument2())
     val seededInput = (add.argument1() as DensityFunctions.MarkerOrMarked).wrapped()
     check(holderKey(seededInput) == holderKey(input))
+    if (input === nested) {
+      check(holderKey((seededInput as DensityFunctions.HolderHolder).function().value()) == holderKey(inner))
+    }
     val local = holderChunkContext(server, random, constrained)
     val binding = local.dimensionContext?.noiseRegistry?.bind("probe_a:equal")
     check((binding != null) == constrained)
@@ -92,7 +100,7 @@ private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunctio
     val density = full.get(chunk) as DensityFunction
     val width = settings.noiseSettings().cellWidth
     val values = DoubleArray(width * width * settings.noiseSettings().cellHeight)
-    val expected = if (constrained) 0.75 else 0.5
+    val expected = if (input === nested) 1.75 else if (constrained) 0.75 else 0.5
     chunk.initializeForFirstCellX()
     try {
       chunk.advanceCellX(0)

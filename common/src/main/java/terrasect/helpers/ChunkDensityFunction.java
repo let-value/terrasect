@@ -88,13 +88,14 @@ public final class ChunkDensityFunction implements DensityFunction {
     }
   }
 
+  // Treat this per-chunk executable as a leaf: its children already passed through the visitor.
   public DensityFunction mapChildren(DensityFunction.Visitor visitor) {
-    return new ChunkDensityFunction(visitor.apply(wrapped), binding, chunk, scale);
+    return this;
   }
 
   @Override
   public DensityFunction mapAll(DensityFunction.Visitor visitor) {
-    return new ChunkDensityFunction(wrapped.mapAll(visitor), binding, chunk, scale);
+    return visitor.apply(this);
   }
 
   @Override
