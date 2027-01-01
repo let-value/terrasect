@@ -16,7 +16,6 @@ data class SurroundOriginResult(
   var centerZ: Int = 0,
   var isCenter: Boolean = false,
   var isSelf: Boolean = false,
-  var parent: Sdf2 = EmptySdf,
 )
 
 class SurroundStrategy(
@@ -39,20 +38,21 @@ class SurroundStrategy(
     originZ: Int = 0,
   ): SurroundOriginResult {
     if (cache == null) {
-      return getOrigin(parentSdf.bake(), originX, originZ)
+      return getOrigin(parentSdf, originX, originZ)
     }
 
     val key = cache.getKey(id)
-    return cache.surround.getOrCompute(key) { getOrigin(parentSdf.bake(), originX, originZ) }
+    return cache.surround.getOrCompute(key) { getOrigin(parentSdf, originX, originZ) }
   }
 
   override fun traverse(step: TraversalStep): TraversalStep {
     val origin = getCachedOrigin(step.id, step.sdf, step.cache, step.centerX, step.centerZ)
+    val parent = step.sdf.bake()
     val isCenter =
       surroundDistance(
         step.qx,
         step.qz,
-        origin.parent,
+        parent,
         origin.centerX,
         origin.centerZ,
         scale,
@@ -63,7 +63,7 @@ class SurroundStrategy(
 
     if (isCenter) {
       val sdf = centerSdfRef.get()
-      sdf.parent = origin.parent
+      sdf.parent = parent
       sdf.centerX = origin.centerX
       sdf.centerZ = origin.centerZ
       sdf.scale = scale
@@ -71,7 +71,7 @@ class SurroundStrategy(
       step.append(sdf)
     } else {
       val sdf = surroundSdfRef.get()
-      sdf.parent = origin.parent
+      sdf.parent = parent
       sdf.centerX = origin.centerX
       sdf.centerZ = origin.centerZ
       sdf.scale = scale
@@ -182,7 +182,6 @@ class SurroundStrategy(
       val origin = SurroundOriginResult()
       origin.centerX = centerX
       origin.centerZ = centerZ
-      origin.parent = parentSdf
       return origin
     }
 
