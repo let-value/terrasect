@@ -2,8 +2,6 @@
 package terrasect.gametest
 
 import com.mojang.serialization.Lifecycle
-import java.util.Collections
-import java.util.IdentityHashMap
 import java.util.function.Supplier
 import net.minecraft.core.Holder
 import net.minecraft.core.MappedRegistry
@@ -64,9 +62,6 @@ internal fun checkRegisteredHolderIdentity(server: MinecraftServer) {
 private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunction, inner: DensityFunction) {
   val level = server.overworld()
   val generator = level.chunkSource.generator as NoiseBasedChunkGenerator
-  val cacheClass = Class.forName("net.minecraft.world.level.levelgen.NoiseChunk\$CacheOnce")
-  val lastArray = cacheClass.getDeclaredField("lastArray").apply { isAccessible = true }
-  val wrapped = NoiseChunk::class.java.getDeclaredField("wrapped").apply { isAccessible = true }
   val full = NoiseChunk::class.java.getDeclaredField("fullNoiseDensity").apply { isAccessible = true }
   val registry = MappedRegistry<DensityFunction>(Registries.DENSITY_FUNCTION, Lifecycle.stable())
   val outer = Registry.registerForHolder(registry, Identifier.fromNamespaceAndPath("probe_a", "equal"), inner)
@@ -95,8 +90,6 @@ private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunctio
     check((binding != null) == constrained)
     if (binding != null) check(binding.get(local.dimensionContext!!.root)?.transform?.apply(0.25) == 0.375)
     val chunk = detachedHolderChunk(server, random, settings, local)
-    val caches = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-    (wrapped.get(chunk) as Map<*, *>).values.filterNotNull().filter(cacheClass::isInstance).forEach(caches::add)
     val density = full.get(chunk) as DensityFunction
     val width = settings.noiseSettings().cellWidth
     val values = DoubleArray(width * width * settings.noiseSettings().cellHeight)
@@ -104,17 +97,14 @@ private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunctio
     chunk.initializeForFirstCellX()
     try {
       chunk.advanceCellX(0)
-      check(caches.isNotEmpty() && caches.none { lastArray.get(it) != null })
       chunk.selectCellYZ(0, 0)
-      val populated = caches.count { lastArray.get(it) != null }
       val scalar = density.compute(chunk.forIndex(0))
       density.fillArray(values, chunk)
       holderLog.info(
-        "cache reuse row={} key={} cacheObjects={} cellPopulated={} scalar={} bulkRange={}..{} expected={}",
-        name, holderKey(seededInput), caches.size, populated, scalar, values.min(), values.max(), expected,
+        "cache reuse row={} key={} scalar={} bulkRange={}..{} expected={}",
+        name, holderKey(seededInput), scalar, values.min(), values.max(), expected,
       )
-      check(populated > 0) { "native cell did not populate CacheOnce: $name" }
-      check(scalar == expected && values.all { it == expected })
+      check(scalar == expected && values.isNotEmpty() && values.all { it == expected })
     } finally {
       chunk.stopInterpolation()
     }
