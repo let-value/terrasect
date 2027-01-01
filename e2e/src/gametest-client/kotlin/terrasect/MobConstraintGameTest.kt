@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.definition.Strategy
 import terrasect.instrumentation.InMemoryBackend
 import terrasect.instrumentation.Instr
 import terrasect.instrumentation.MetricsBackend
@@ -41,7 +42,13 @@ private fun registerBlockZombiePreset() {
   PresetRegistry.presets[BLOCK_ZOMBIE_PRESET] =
     RegionRegistry().apply {
       setRoot("minecraft:overworld", "overworld_root")
-      region("overworld_root").mobs { blockNames("minecraft:zombie") }
+      region("overworld_root").strategy(Strategy.subdivision().tiling()).mobs {
+        blockNames("minecraft:zombie")
+      }
+      region("horse_blocked").parent("overworld_root").budget(8).mobs {
+        blockNames("minecraft:horse")
+      }
+      region("horse_allowed").parent("overworld_root").budget(8)
     }
 }
 
@@ -85,7 +92,7 @@ private fun runMobSpawnProbe(
   scenarioName: String,
   screenshotLabel: String?,
   screenshotDir: Path?,
-): Map<String, Int> {
+): Pair<Map<String, Int>, Long> {
   val originalPresetId = PresetRegistry.forcePresetId
   PresetRegistry.forcePresetId = presetId
 
@@ -130,35 +137,45 @@ private fun runMobSpawnProbe(
       log.info("[{}] screenshot -> {}/{}.png", scenarioName, screenshotDir, screenshotLabel)
     }
 
-    val entityCounts = LinkedHashMap<String, Int>()
+    var snapshot = emptyMap<String, Int>() to 0L
     game.server.runOnServer(
       FailableConsumer<MinecraftServer, Exception> { server ->
-        val level = server.overworld()
-        val mobs = level.getEntitiesOfClass(Mob::class.java, MOB_COUNT_AABB) { true }
-        for (mob in mobs) {
-          val id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.type).toString()
-          entityCounts[id] = (entityCounts[id] ?: 0) + 1
-        }
-        val top5 =
-          entityCounts.entries
-            .sortedByDescending { it.value }
-            .take(5)
-            .joinToString { "${it.key.substringAfterLast(':')}×${it.value}" }
-        log.info(
-          "[{}] preset={} mobs: total={} types=[{}]",
-          scenarioName,
-          presetId,
-          mobs.size,
-          top5.ifEmpty { "none" },
-        )
+        snapshot = countMobs(server, scenarioName, presetId) to mobAppliedCount()
       }
     )
-
-    return entityCounts
+    log.info("[{}] natural MOB_APPLIED={}", scenarioName, snapshot.second)
+    WideMobAudit.run(context, game.server, presetId == BLOCK_ZOMBIE_PRESET)
+    return snapshot
   } finally {
     game.close()
     PresetRegistry.forcePresetId = originalPresetId
   }
+}
+
+private fun countMobs(
+  server: MinecraftServer,
+  scenarioName: String,
+  presetId: String?,
+): Map<String, Int> {
+  val entityCounts = LinkedHashMap<String, Int>()
+  val mobs = server.overworld().getEntitiesOfClass(Mob::class.java, MOB_COUNT_AABB) { true }
+  for (mob in mobs) {
+    val id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.type).toString()
+    entityCounts[id] = (entityCounts[id] ?: 0) + 1
+  }
+  val top5 =
+    entityCounts.entries
+      .sortedByDescending { it.value }
+      .take(5)
+      .joinToString { "${it.key.substringAfterLast(':')}×${it.value}" }
+  log.info(
+    "[{}] preset={} mobs: total={} types=[{}]",
+    scenarioName,
+    presetId,
+    mobs.size,
+    top5.ifEmpty { "none" },
+  )
+  return entityCounts
 }
 
 private fun mobAppliedCount(): Long =
@@ -170,7 +187,7 @@ private fun mobAppliedCount(): Long =
     .sumOf { it.value }
 
 // Vanilla baseline vs. blockNames("minecraft:zombie"): proves per-name blocking on the real
-// natural-spawn path. Only zombies are suppressed; other mob types remain unaffected.
+// natural-spawn path. Both child regions inherit the zombie ban; one also blocks horses.
 // Evidence: MOB_APPLIED > 0 (filter ran) + constrained zombie count = 0.
 @Suppress("UnstableApiUsage")
 object MobConstraintBlockByNameGameTest : FabricClientGameTest {
@@ -181,7 +198,7 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
     val previousBackend = enableMobInstrumentation()
 
     try {
-      val vanillaCounts =
+      val (vanillaCounts, _) =
         runMobSpawnProbe(
           context,
           DISABLED_PRESET,
@@ -192,7 +209,7 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
 
       Instr.reset()
       registerBlockZombiePreset()
-      val constrainedCounts =
+      val (constrainedCounts, appliedCount) =
         runMobSpawnProbe(
           context,
           BLOCK_ZOMBIE_PRESET,
@@ -201,7 +218,6 @@ object MobConstraintBlockByNameGameTest : FabricClientGameTest {
           screenshotDir.resolve("blocked"),
         )
 
-      val appliedCount = mobAppliedCount()
       val vanillaZombies = vanillaCounts["minecraft:zombie"] ?: 0
       val constrainedZombies = constrainedCounts["minecraft:zombie"] ?: 0
 

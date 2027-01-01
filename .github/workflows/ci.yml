@@ -80,7 +80,7 @@ jobs:
             args: "-Ptest=SmokeGameTest,LootConstraintBlockAllGameTest"
           - version: 26.2.x
             task: ":e2e:26.2.x:runClientGameTest"
-            args: "-Ptest=SmokeGameTest,LootConstraintBlockAllGameTest"
+            args: "-Ptest=SmokeGameTest,LootConstraintBlockAllGameTest,MobConstraintBlockByNameGameTest"
     steps:
       - uses: actions/checkout@v4
 
