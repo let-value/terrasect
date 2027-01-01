@@ -196,7 +196,9 @@ class SurroundStrategy(
         children.find { it.name != surroundRegionName }
           ?: Region.empty("${surroundRegionName}_center")
 
-      val surround = builder.registry.buildTree(surroundRegionName)
+      val surround =
+        children.firstOrNull { it.name == surroundRegionName }
+          ?: builder.registry.buildTree(surroundRegionName)
 
       val smoothing = -15f
 
