@@ -34,7 +34,7 @@ for artifact, digest in expected.items():
 PY
 ```
 
-Run both bounded synthetic suites from the repository root:
+Run the bounded synthetic suites from the repository root:
 
 ```sh
 ASM_DIR="/path/to/asm" tools/bytecode/test.sh
@@ -122,3 +122,6 @@ with no handler edges. The modeled cleanup call did not postdominate the setting
 call. The independently inspected disassembly placed begin, constructor, end,
 and return at offsets 9, 63, 75, and 78 respectively. These are observations of
 that particular artifact, not proof of a production failure or current builds.
+
+The optional [event slice](event-slice/README.md) folds a CFG export around
+selected event anchors and retains typed, checkable shortest witnesses.
