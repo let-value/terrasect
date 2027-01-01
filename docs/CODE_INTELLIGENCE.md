@@ -360,6 +360,9 @@ source index.
 ### Tool selection from January 2027 dogfood
 
 Route by the question rather than requiring a graph query for every task.
+For cross-version mixin work, batch a `CallSites` census once per mapped jar;
+use `javap` for exact instructions and CFG/event witnesses for control-flow
+ambiguity. Share compact evidence with agents instead of repeating whole-jar scans.
 
 - Start with source search, SCIP when exact compiler-resolved references matter,
   and detekt/tests for validation. In one 26.2.x trial, ast-grep 0.51.4 found 20
