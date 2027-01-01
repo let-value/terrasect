@@ -3,7 +3,6 @@ package terrasect.handler
 import net.minecraft.world.level.levelgen.DensityFunction
 import net.minecraft.world.level.levelgen.NoiseRouter
 import terrasect.compat.NoiseRouterCompat
-import terrasect.extender.ChunkAccessExtender
 import terrasect.generation.ChunkContext
 import terrasect.helpers.ChunkDensityFunction
 import terrasect.instrumentation.TerrasectInstr
@@ -12,20 +11,6 @@ import terrasect.instrumentation.TerrasectMetricEvent
 private val instr = TerrasectInstr.noise
 
 object NoiseHandler {
-  private val pendingNoiseChunkCreation = ThreadLocal<ChunkAccessExtender?>()
-
-  @JvmStatic
-  fun beginNoiseChunkCreation(chunk: ChunkAccessExtender) {
-    pendingNoiseChunkCreation.set(chunk)
-  }
-
-  @JvmStatic
-  fun endNoiseChunkCreation() {
-    pendingNoiseChunkCreation.remove()
-  }
-
-  @JvmStatic fun getNoiseChunkCreation(): ChunkAccessExtender? = pendingNoiseChunkCreation.get()
-
   @JvmStatic
   fun wrapNoiseRouter(router: NoiseRouter, chunk: ChunkContext?): NoiseRouter =
     wrapRouter(router, chunk)
