@@ -1,0 +1,32 @@
+{
+  "method": "synthetic branch and cleanup",
+  "entry": 0,
+  "virtualExit": 9,
+  "blocks": [
+    {"id": 0, "events": []},
+    {"id": 1, "events": ["setup", "another ordered event"]},
+    {"id": 2, "events": []},
+    {"id": 3, "events": []},
+    {"id": 4, "events": ["consume"]},
+    {"id": 5, "events": []},
+    {"id": 6, "events": ["cleanup"]},
+    {"id": 7, "events": []},
+    {"id": 8, "events": []}
+  ],
+  "edges": [
+    {"from": 0, "to": 1, "kind": "normal"},
+    {"from": 1, "to": 2, "kind": "normal"},
+    {"from": 1, "to": 3, "kind": "normal"},
+    {"from": 2, "to": 4, "kind": "normal"},
+    {"from": 3, "to": 4, "kind": "normal"},
+    {"from": 3, "to": 3, "kind": "normal"},
+    {"from": 2, "to": 9, "kind": "exceptional-exit"},
+    {"from": 4, "to": 5, "kind": "exception"},
+    {"from": 4, "to": 7, "kind": "normal"},
+    {"from": 5, "to": 6, "kind": "normal"},
+    {"from": 7, "to": 6, "kind": "normal"},
+    {"from": 6, "to": 8, "kind": "normal"},
+    {"from": 8, "to": 1, "kind": "normal"},
+    {"from": 8, "to": 9, "kind": "normal-exit"}
+  ]
+}

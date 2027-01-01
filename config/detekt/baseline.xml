@@ -1,0 +1,197 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:BiomeConstraintGameTest.kt$event != TerrasectMetricEvent.BIOME_APPLIED &amp;&amp; event != TerrasectMetricEvent.BIOME_REJECTED &amp;&amp; event != TerrasectMetricEvent.BIOME_FALLBACK_APPLIED &amp;&amp; event != TerrasectMetricEvent.BIOME_REJECTED_NO_FALLBACK</ID>
+    <ID>ComplexCondition:bounds.kt$minX == Int.MAX_VALUE || maxX == Int.MIN_VALUE || minZ == Int.MAX_VALUE || maxZ == Int.MIN_VALUE</ID>
+    <ID>CyclomaticComplexMethod:ForcedStructureGameTest.kt$ForcedStructureGameTest$private fun runAssertions( server: MinecraftServer, presetId: String, expectDenseOutside: Boolean, ): ForcedSite</ID>
+    <ID>CyclomaticComplexMethod:GeographyDHGameTest.kt$GeographyDHGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>CyclomaticComplexMethod:GeographyDHGameTest.kt$private fun parseDHActiveTaskCount(): Int</ID>
+    <ID>CyclomaticComplexMethod:Locator.kt$Locator$fun query( selector: String, context: ByteBuffer? = null, cache: RegionsCache? = null, ): LocatorResult?</ID>
+    <ID>CyclomaticComplexMethod:RuntimeTestDsl.kt$fun MinecraftTestDsl(root: Project)</ID>
+    <ID>CyclomaticComplexMethod:RuntimeTestTasks.kt$MinecraftTestLaunchTask$@TaskAction fun launch()</ID>
+    <ID>CyclomaticComplexMethod:RuntimeTestTasks.kt$MinecraftTestLaunchTask$private fun runHmc( runtime: File, minecraftHome: File, hmcArguments: List&lt;String&gt;, output: StringBuilder, jvmArguments: List&lt;String&gt;, ): Int</ID>
+    <ID>CyclomaticComplexMethod:RuntimeTestTasks.kt$MinecraftTestPrepareTask$@TaskAction fun prepare()</ID>
+    <ID>CyclomaticComplexMethod:StructureConstraintStatisticsGameTest.kt$private fun summarizeGeneratedStructureStats( caseName: String, snapshots: List&lt;CounterSnapshot&gt;, ): GeneratedStructureStats</ID>
+    <ID>CyclomaticComplexMethod:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>CyclomaticComplexMethod:TerrasectToml.kt$TerrasectToml$private fun applyDecorations(builder: RegionBuilder, table: Table, raw: Any?)</ID>
+    <ID>CyclomaticComplexMethod:TerrasectToml.kt$TerrasectToml$private fun applyStrategy(builder: RegionBuilder, table: Table, regionNames: Set&lt;String&gt;)</ID>
+    <ID>CyclomaticComplexMethod:TerrasectTomlWriter.kt$TerrasectTomlWriter.Document$private fun CommentedConfig.decoration(decoration: Decoration)</ID>
+    <ID>CyclomaticComplexMethod:WorldDigestGameTest.kt$private fun snapshotColumns( columns: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, snapshotDir: Path, testClassName: String, )</ID>
+    <ID>CyclomaticComplexMethod:bounds.kt$private fun floodBounds(sdf: Sdf2, seedX: Int, seedZ: Int, originX: Int, originZ: Int): SdfBounds</ID>
+    <ID>CyclomaticComplexMethod:polygon.kt$fun polygonize(sdf: Sdf2, bounds: SdfBounds): List&lt;Vec2&gt;</ID>
+    <ID>CyclomaticComplexMethod:polygon.kt$private fun stitchSegments(segments: List&lt;Segment&gt;): List&lt;List&lt;Vec2&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:sites.kt$fun getSites(seed: Long, sdf: Sdf2, bounds: SdfBounds, budgets: LongArray): List&lt;Site&gt;</ID>
+    <ID>FunctionNaming:RuntimeTestDsl.kt$fun MinecraftTestDsl(root: Project)</ID>
+    <ID>InvalidPackageDeclaration:ArchetypeGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:BiomeConstraintGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:BiomesOPlentyCompatGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:C2MECompatGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:CompatGameTestExit.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:CompatSmokeGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:CreatePonderCompatGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:DistantHorizonsCompatGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:E2ePaths.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:ForcedStructureGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:GameTestFilter.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:GameTestWorld.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:GeographyDHGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:GeographyGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:LootConstraintGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:MobConstraintGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:ModdedBiomeConstraintGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:OriginAnchorGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:OtherDimensionGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:ServerSmokeGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:ServerSmokeInit.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:SmokeGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:StructureConstraintGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:StructureConstraintStatisticsGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:TerraBlenderCompatGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:TerrasectFabricClientGameTest.kt$package terrasect.gametest</ID>
+    <ID>InvalidPackageDeclaration:WorldDigestGameTest.kt$package terrasect.gametest</ID>
+    <ID>LongMethod:ArchipelagoStrategy.kt$ArchipelagoStrategy.Companion$fun getIslands( cellSeed: Int, parentSdf: Sdf2, budgets: LongArray, originX: Int = 0, originZ: Int = 0, ): List&lt;PlacedIsland&gt;</ID>
+    <ID>LongMethod:BiomeConstraintGameTest.kt$@Suppress("UnstableApiUsage") private fun runBiomeProbe( context: ClientGameTestContext, presetId: String?, scenarioName: String, screenshotLabel: String?, screenshotDir: Path?, ): Map&lt;String, Int&gt;</ID>
+    <ID>LongMethod:CompatSmokeGameTest.kt$CompatSmokeGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:ForcedStructureGameTest.kt$ForcedStructureGameTest$private fun runAssertions( server: MinecraftServer, presetId: String, expectDenseOutside: Boolean, ): ForcedSite</ID>
+    <ID>LongMethod:GeographyDHGameTest.kt$GeographyDHGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:MobConstraintGameTest.kt$@Suppress("UnstableApiUsage") private fun runMobSpawnProbe( context: ClientGameTestContext, presetId: String?, scenarioName: String, screenshotLabel: String?, screenshotDir: Path?, ): Map&lt;String, Int&gt;</ID>
+    <ID>LongMethod:OtherDimensionGameTest.kt$EndNoiseConstraintGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:OtherDimensionGameTest.kt$NetherNoiseConstraintGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:RuntimeTestDsl.kt$fun MinecraftTestDsl(root: Project)</ID>
+    <ID>LongMethod:RuntimeTestDsl.kt$private fun registerPipeline( root: Project, project: Project, lane: MinecraftTestLane, scenario: String, dependencies: FileCollection, requestedDependencies: List&lt;String&gt;, bootstrap: TaskProvider&lt;MinecraftTestBootstrapTask&gt;, artifacts: FileCollection, clientGametestMod: String, clientTests: Boolean, e2eDirectory: File, modpackDefinition: File?, resolveWithFerium: Boolean, completionMarkers: Map&lt;String, String&gt;, testFilter: String, ): TaskProvider&lt;MinecraftTestLaunchTask&gt;</ID>
+    <ID>LongMethod:RuntimeTestTasks.kt$MinecraftTestLaunchTask$@TaskAction fun launch()</ID>
+    <ID>LongMethod:RuntimeTestTasks.kt$MinecraftTestLaunchTask$private fun runHmc( runtime: File, minecraftHome: File, hmcArguments: List&lt;String&gt;, output: StringBuilder, jvmArguments: List&lt;String&gt;, ): Int</ID>
+    <ID>LongMethod:RuntimeTestTasks.kt$MinecraftTestPrepareTask$@TaskAction fun prepare()</ID>
+    <ID>LongMethod:SmokeGameTest.kt$SmokeGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:StructureConstraintGameTest.kt$@Suppress("UnstableApiUsage") private fun runLocateTest( context: ClientGameTestContext, label: String, screenshotDir: Path? = null, structureFilter: (String) -&gt; Boolean = { "village" in it }, screenshotName: String = "located_village", ): LocateResult</ID>
+    <ID>LongMethod:StructureConstraintGameTest.kt$@Suppress("UnstableApiUsage") private fun runStructureProbes(context: ClientGameTestContext, label: String, screenshotDir: Path)</ID>
+    <ID>LongMethod:StructureConstraintGameTest.kt$StructureConstraintLocateGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:StructureConstraintGameTest.kt$private fun runLocateAtPos( context: ClientGameTestContext, label: String, screenshotDir: Path, screenshotName: String, screenshotPos: BlockPos, structureFilter: (String) -&gt; Boolean = { "village" in it }, ): LocateResult</ID>
+    <ID>LongMethod:StructureConstraintStatisticsGameTest.kt$StructureConstraintStatisticsTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:StructureConstraintStatisticsGameTest.kt$private fun writeOrCompareSnapshot(caseName: String, text: String)</ID>
+    <ID>LongMethod:TerrasectFabricClientGameTest.kt$@Suppress("UnstableApiUsage") private fun runSpawnChunk( context: ClientGameTestContext, presetId: String?, scenarioName: String, trace: String, screenshotLabel: String? = null, ): Map&lt;String, ColumnStats&gt;</ID>
+    <ID>LongMethod:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$override fun runTest(context: ClientGameTestContext)</ID>
+    <ID>LongMethod:TerrasectTomlTest.kt$TerrasectTomlTest$@Test fun `main config parses logging and instrumentation overrides`()</ID>
+    <ID>LongMethod:TerrasectTomlTest.kt$TerrasectTomlTest$@Test fun `typed preset serializer round trips builder properties`()</ID>
+    <ID>LongMethod:TerrasectTomlTest.kt$TerrasectTomlTest$private fun fullPreset()</ID>
+    <ID>LongMethod:WorldDigestGameTest.kt$@Suppress("UnstableApiUsage") private fun computeWorldDigest( context: ClientGameTestContext, label: String, testSimpleName: String, testClassName: String, )</ID>
+    <ID>LongMethod:WorldDigestGameTest.kt$private fun snapshotColumns( columns: Map&lt;String, Pair&lt;Int, Int&gt;&gt;, snapshotDir: Path, testClassName: String, )</ID>
+    <ID>LongMethod:polygon.kt$fun polygonize(sdf: Sdf2, bounds: SdfBounds): List&lt;Vec2&gt;</ID>
+    <ID>LongParameterList:ArchipelagoStrategy.kt$ArchipelagoStrategy$( seed: Int, id: ByteBuffer, parentSdf: Sdf2, cache: RegionsCache?, originX: Int, originZ: Int, )</ID>
+    <ID>LongParameterList:BiomeHandler.kt$BiomeHandler$( dimensionContext: DimensionContext?, chunkContext: ChunkContext?, quartX: Int, quartZ: Int, target: Climate.TargetPoint, base: Holder&lt;Biome&gt;, )</ID>
+    <ID>LongParameterList:DimensionContext.kt$DimensionContext$( val presetId: String?, val dimensionId: String, val seed: Long, val root: Region, val sampler: Climate.Sampler, val biomesClimate: Climate.ParameterList&lt;Holder&lt;Biome&gt;&gt;?, allSets: List&lt;Holder&lt;StructureSet&gt;&gt;, registry: RegistryAccess.Frozen, )</ID>
+    <ID>LongParameterList:DimensionContext.kt$DimensionContext.Companion$( presetId: String?, dimension: ResourceKey&lt;Level&gt;, structureSets: MutableList&lt;Holder&lt;StructureSet&gt;&gt;, registry: RegistryAccess.Frozen, seed: Long, sampler: Climate.Sampler, biomesClimate: Climate.ParameterList&lt;Holder&lt;Biome&gt;&gt;?, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, block: () -&gt; T, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, key2: String, crossinline value2: () -&gt; String, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, key2: String, crossinline value2: () -&gt; String, block: () -&gt; T, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, key0: String, value0: () -&gt; String, key1: String, value1: () -&gt; String, key2: String, value2: () -&gt; String, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, key0: String, value0: String, key1: String, value1: String, key2: String, value2: String, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, nanos: Long, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, )</ID>
+    <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, nanos: Long, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, key2: String, crossinline value2: () -&gt; String, )</ID>
+    <ID>LongParameterList:Instr.kt$ThreeTagMetricId$( private val scope: InstrScope, private val event: MetricEvent, private val key0: String, private val value0: () -&gt; String, private val key1: String, private val value1: () -&gt; String, private val key2: String, private val value2: () -&gt; String, )</ID>
+    <ID>LongParameterList:McNoiseSnapshotHelpers.kt$( original: DoubleArray, transformed: DoubleArray, size: Int, blendWidth: Float, sdfAt: (x: Int, z: Int) -&gt; Float, worldSize: Int, )</ID>
+    <ID>LongParameterList:OtherDimensionGameTest.kt$( context: ClientGameTestContext, game: TestSingleplayerContext, dimensionId: String, x: Int, y: Int, z: Int, )</ID>
+    <ID>LongParameterList:Region.kt$Region$( val name: String, val budget: Long, val children: Set&lt;Region&gt;, val strategy: Strategy? = null, val decorations: List&lt;Decoration&gt; = emptyList(), val originAnchor: Boolean = false, val climate: ClimateConstraints? = null, val height: HeightConstraints? = null, val noise: NoiseConstraints? = null, val biomes: SelectionConstraints? = null, val structures: StructureConstraints? = null, val mobs: SelectionConstraints? = null, val loot: SelectionConstraints? = null, )</ID>
+    <ID>LongParameterList:RegionDefinition.kt$RegionDefinition$( val registry: RegionRegistry, val name: String, val originAnchor: Boolean = false, var budget: Long, val strategy: StrategySettings, val decorations: List&lt;Decoration&gt; = emptyList(), var parent: String? = null, val children: MutableSet&lt;String&gt;? = null, val climate: ClimateConstraints? = null, val height: HeightConstraints? = null, val noise: NoiseConstraints? = null, val biomes: SelectionConstraints? = null, val structures: StructureConstraints? = null, val mobs: SelectionConstraints? = null, val loot: SelectionConstraints? = null, )</ID>
+    <ID>LongParameterList:RuntimeTestDsl.kt$( root: Project, project: Project, lane: MinecraftTestLane, scenario: String, dependencies: FileCollection, requestedDependencies: List&lt;String&gt;, bootstrap: TaskProvider&lt;MinecraftTestBootstrapTask&gt;, artifacts: FileCollection, clientGametestMod: String, clientTests: Boolean, e2eDirectory: File, modpackDefinition: File?, resolveWithFerium: Boolean, completionMarkers: Map&lt;String, String&gt;, testFilter: String, )</ID>
+    <ID>LongParameterList:StructureConstraintGameTest.kt$( context: ClientGameTestContext, label: String, screenshotDir: Path, screenshotName: String, screenshotPos: BlockPos, structureFilter: (String) -&gt; Boolean = { "village" in it }, )</ID>
+    <ID>LongParameterList:StructureHandler.kt$StructureHandler$( generator: ChunkGenerator, registryAccess: RegistryAccess, state: ChunkGeneratorStructureState, structureManager: StructureManager, templateManager: StructureTemplateManager, chunk: ChunkAccess, dimensionKey: ResourceKey&lt;Level&gt;?, )</ID>
+    <ID>LongParameterList:TerrasectFabricClientGameTest.kt$( server: MinecraftServer, x: Double = SAMPLE_CENTER_X, z: Double = SAMPLE_CENTER_Z, heightAboveSurface: Double = CAMERA_HEIGHT_ABOVE_SURFACE, yaw: Float = 0f, pitch: Float = 90f, )</ID>
+    <ID>LongParameterList:VoronoiStrategy.kt$VoronoiStrategy$( seed: Int, id: ByteBuffer, parentSdf: Sdf2, cache: RegionsCache?, originX: Int = 0, originZ: Int = 0, )</ID>
+    <ID>LongParameterList:helpers.kt$( image: BufferedImage, centerX: Int, centerZ: Int, radius: Float, steps: Int = 64, color: Int = LINE_COLOR, )</ID>
+    <ID>LongParameterList:helpers.kt$( image: BufferedImage, minX: Int, minZ: Int, maxX: Int, maxZ: Int, color: Int = LINE_COLOR, )</ID>
+    <ID>LongParameterList:helpers.kt$( image: BufferedImage, sdf: Sdf2, edgeThreshold: Float = 0.6f, edgeColor: Int = SDF_EDGE_COLOR, insideColor: Int? = SDF_INSIDE_COLOR, outsideColor: Int? = null, )</ID>
+    <ID>LongParameterList:helpers.kt$(image: BufferedImage, x0: Int, z0: Int, x1: Int, z1: Int, color: Int = LINE_COLOR)</ID>
+    <ID>LongParameterList:polygon.kt$(x0: Int, z0: Int, x1: Int, z1: Int, v0: Float, v1: Float)</ID>
+    <ID>LongParameterList:surround.kt$( x: Int, z: Int, parentSdf: Sdf2, centerX: Int, centerZ: Int, scale: Float, smoothing: Float = 0f, )</ID>
+    <ID>LoopWithTooManyJumpStatements:ArchipelagoStrategyTest.kt$ArchipelagoStrategyTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CompiledForcedStructures.kt$CompiledForcedStructures$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ForcedStructureGameTest.kt$ForcedStructureGameTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:GeographyDHGameTest.kt$GeographyDHGameTest$while</ID>
+    <ID>LoopWithTooManyJumpStatements:RuntimeTestTasks.kt$MinecraftTestBootstrapTask$while</ID>
+    <ID>LoopWithTooManyJumpStatements:StructureConstraintStatisticsGameTest.kt$for</ID>
+    <ID>LoopWithTooManyJumpStatements:bounds.kt$while</ID>
+    <ID>LoopWithTooManyJumpStatements:polygon.kt$while</ID>
+    <ID>MaxLineLength:ArchetypeGameTest.kt$"$x,$z,${s.surfaceMin},${s.surfaceMax},${s.spread},${s.seaFraction},${s.deepWaterFraction},${s.floorMin},${s.floorMax}"</ID>
+    <ID>MaxLineLength:BiomeConstraintGameTest.kt$BiomeConstraintBlockByNameGameTest$"[block_by_name] summary: vanilla_desert={} constrained_desert={} BIOME_APPLIED={} BIOME_REJECTED={} BIOME_FALLBACK={}"</ID>
+    <ID>MaxLineLength:CompiledMobLookup.kt$CompiledMobLookup.Companion$"build: ${decisions.size} mob-constrained region(s) under root=${root.name}; ${entityTypeIndex.size} entity types indexed"</ID>
+    <ID>MaxLineLength:CompiledNoiseConstraints.kt$CompiledNoiseRegistry.Companion$"collected region=${region.name} densityFunctions=[${noise.densityFunctions.keys.joinToString()}] noises=[${noise.noises.keys.joinToString()}] blendWidth=${noise.blendWidth}"</ID>
+    <ID>MaxLineLength:DimensionContext.kt$DimensionContext$"built preset=$presetId dim=$dimensionId noiseRegistry=${if (noiseRegistry != null) "ACTIVE" else "NULL"} structureLookup=${if (structureLookup != null) "ACTIVE" else "NULL"} lootLookup=${if (lootLookup != null) "ACTIVE" else "NULL"} mobLookup=${if (mobLookup != null) "ACTIVE" else "NULL"} biomeLookup=${if (biomeLookup != null) "ACTIVE" else "NULL"}"</ID>
+    <ID>MaxLineLength:RuntimeTestDsl.kt$"libs/${if (client) "terrasect-compat-tests" else "terrasect-server-tests-${lane.loader}"}-${project.property("mod.version")}+${lane.minecraft}-gametest.jar"</ID>
+    <ID>MaxLineLength:RuntimeTestDsl.kt$"libs/${if (client) "terrasect-tests" else "terrasect-server-tests-${lane.loader}"}-${project.property("mod.version")}+${lane.minecraft}-gametest.jar"</ID>
+    <ID>MaxLineLength:RuntimeTestDsl.kt$"net.fabricmc:fabric-language-kotlin:${project.project(":fabric:${project.name}").property("deps.fabric_kotlin")}"</ID>
+    <ID>MaxLineLength:RuntimeTestTasks.kt$MinecraftTestLaunchTask$"${if (clientTests.get()) "Client GameTests" else "Server smoke"} passed: ${loader.get()} ${minecraft.get()} ${scenario.get()} $executed"</ID>
+    <ID>MaxLineLength:RuntimeTestTasks.kt$MinecraftTestLaunchTask$"HeadlessMC timed out for ${loader.get()} ${minecraft.get()} ${scenario.get()} after ${timeoutSeconds.get()} seconds"</ID>
+    <ID>MaxLineLength:RuntimeTestTasks.kt$MinecraftTestLaunchTask$"online-mode=false\nserver-port=0\nuse-native-transport=false\nview-distance=2\nsimulation-distance=2\nlevel-seed=terrasect-server-smoke\n"</ID>
+    <ID>MaxLineLength:StructureConstraintStatisticsGameTest.kt$"$structureId differs by $delta (expected=${expectedCounts.getValue(structureId)} actual=${actualCounts.getValue(structureId)}, tolerance=$STRUCTURE_COUNT_TOLERANCE)"</ID>
+    <ID>MaxLineLength:StructureConstraintStatisticsGameTest.kt$"missing origins: ${missingOrigins.sortedWith(compareBy({ it.first }, { it.second })).joinToString { "${it.first}@${it.second}" }}"</ID>
+    <ID>MaxLineLength:StructureConstraintStatisticsGameTest.kt$"total_generated differs by $totalDelta (expected=${expected.totalGenerated} actual=${actual.totalGenerated}, tolerance=$TOTAL_GENERATED_TOLERANCE)"</ID>
+    <ID>MaxLineLength:StructureConstraintStatisticsGameTest.kt$"unexpected origins: ${extraOrigins.sortedWith(compareBy({ it.first }, { it.second })).joinToString { "${it.first}@${it.second}" }}"</ID>
+    <ID>MaxLineLength:SubdivisionStrategyTest.kt$SubdivisionStrategyTest$"subdivision child $i expected=$expectedFraction realized=$realizedFraction area=$childArea budget=${budgets[i]}"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$"[{}] NO columns changed — enable noise.handler/noise.handler.densityFunction trace logging and rerun to diagnose"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[desert] expected desert biome dominance from noise-routed climate but only $desertBiomeColumns/${candidate.size} columns were desert. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[desert] expected sand-dominant ground from noise-routed climate but only $sandGroundColumns/${candidate.size} columns were sand. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[flat_plains] expected the mountain frame to flatten well below vanilla but vanilla=${baselineAverage.fmt1()} candidate=${candidateAverage.fmt1()}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[highlands] expected average surface to rise by at least 2 blocks but vanilla=${baselineAverage.fmt1()} candidate=${candidateAverage.fmt1()}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[hilly_plains] expected mostly dry rolling plains, not a water basin; water=$waterColumns/${candidate.size}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[hilly_plains] expected the mountain frame to become lower rolling plains but vanilla=${baselineAverage.fmt1()} candidate=${candidateAverage.fmt1()}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[lowlands] expected average surface to drop by at least 4 blocks but vanilla=${baselineAverage.fmt1()} candidate=${candidateAverage.fmt1()}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[ocean] expected deep-ocean biome dominance from noise-routed climate but only $deepOceanColumns/${candidate.size} columns were deep ocean. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[ocean] expected visible water-dominant basin but only $waterColumns/${candidate.size} columns contained water. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"[ridge_valley] expected valley corridor to sit below vanilla average surface but vanilla=${baselineAverage.fmt1()} candidate=${candidateAverage.fmt1()}. "</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"enable noise.handler.origin.noise and noise.handler.densityFunction trace logging to see whether constrained density keys reach the effective terrain-density graph."</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"ground=${formatCounts(groundCounts, 4)} cover=${formatCounts(coverCounts, 4)} biomes=${formatCounts(biomeCounts, 4)}"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"noise-only: deep-ocean continentalness + flooded aquifer noise + lowered finalDensity → visible water basin"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"noise-only: dry-temperate inland + high erosion + strongly lowered density → terrain flattened well below vanilla"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"noise-only: dry-temperate inland + moderate erosion + lowered density → rolling plains below vanilla, above sea level"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"noise-only: inland continentalness + moderate erosion + gently lowered density → lower approach basin without becoming ocean"</ID>
+    <ID>MaxLineLength:TerrasectFabricClientGameTest.kt$TerrasectFabricClientGameTest$"relief=$relief ground=${formatCounts(groundCounts, 4)} cover=${formatCounts(coverCounts, 4)} biomes=${formatCounts(biomeCounts, 4)}"</ID>
+    <ID>MaxLineLength:VoronoiStrategyTest.kt$VoronoiStrategyTest$"dense voronoi stats: parentArea=$parentArea childCount=$childCount worstRelError=$worstRelativeError avgRelError=$averageRelativeError realizedTotal=$realizedTotal"</ID>
+    <ID>MaxLineLength:VoronoiStrategyTest.kt$VoronoiStrategyTest$"voronoi cell $index expected=$expectedFraction realized=$realizedFraction area=$cellArea budget=${sortedBudgets[index]}"</ID>
+    <ID>MayBeConst:BiomeConstraintGameTest.kt$private val SAMPLE_STEP = 4</ID>
+    <ID>MayBeConst:BiomeConstraintGameTest.kt$private val SCAN_RADIUS = 128</ID>
+    <ID>MemberNameEqualsClassName:TomlTable.kt$Table$fun table(key: String): Table?</ID>
+    <ID>NestedBlockDepth:ForcedStructureGameTest.kt$ForcedStructureGameTest$private fun runAssertions( server: MinecraftServer, presetId: String, expectDenseOutside: Boolean, ): ForcedSite</ID>
+    <ID>NestedBlockDepth:TraverserTest.kt$TraverserTest$@Test fun `should match resolved region budgets across unique palettes by depth`()</ID>
+    <ID>NestedBlockDepth:polygon.kt$fun polygonize(sdf: Sdf2, bounds: SdfBounds): List&lt;Vec2&gt;</ID>
+    <ID>NestedBlockDepth:sites.kt$fun getSites(seed: Long, sdf: Sdf2, bounds: SdfBounds, budgets: LongArray): List&lt;Site&gt;</ID>
+    <ID>SpreadOperator:C2MECompatGameTest.kt$C2MECompatGameTest$(*futures.toTypedArray())</ID>
+    <ID>SpreadOperator:RuntimeTestDsl.kt$(*notations.map(project.dependencies::create).toTypedArray())</ID>
+    <ID>SpreadOperator:StructureConstraintStatisticsGameTest.kt$(*VILLAGE_STRUCTURE_IDS)</ID>
+    <ID>SpreadOperator:TerrasectToml.kt$TerrasectToml$(*(SELECTION_KEYS + arrayOf("spacing", "separation", "frequency", "force")))</ID>
+    <ID>SpreadOperator:TerrasectToml.kt$TerrasectToml$(*SELECTION_KEYS)</ID>
+    <ID>SpreadOperator:TerrasectToml.kt$TerrasectToml$(*it)</ID>
+    <ID>ThrowsCount:RuntimeTestTasks.kt$MinecraftTestLaunchTask$private fun runHmc( runtime: File, minecraftHome: File, hmcArguments: List&lt;String&gt;, output: StringBuilder, jvmArguments: List&lt;String&gt;, ): Int</ID>
+    <ID>ThrowsCount:RuntimeTestTasks.kt$MinecraftTestPrepareTask$@TaskAction fun prepare()</ID>
+    <ID>TooGenericExceptionCaught:GeographyDHGameTest.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RuntimeTestTasks.kt$MinecraftTestLaunchTask$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ServerSmokeGuard.kt$ServerSmokeGuard$failure: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TerraBlenderCompat.kt$TerraBlenderCompat$exception: Exception</ID>
+    <ID>TooGenericExceptionCaught:TerrasectConfigManager.kt$TerrasectConfigManager$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:TerrasectToml.kt$TerrasectToml$error: Exception</ID>
+    <ID>TooManyFunctions:ClimateConstraints.kt$ClimateConstraints$Builder</ID>
+    <ID>TooManyFunctions:Instr.kt$ScopedInstr</ID>
+    <ID>TooManyFunctions:Locator.kt$Locator</ID>
+    <ID>TooManyFunctions:Metrics.kt$MetricsConfig</ID>
+    <ID>TooManyFunctions:NoiseTransform.kt$NoiseTransform$Builder</ID>
+    <ID>TooManyFunctions:RegionDefinition.kt$RegionBuilder</ID>
+    <ID>TooManyFunctions:RuntimeTestDsl.kt$.RuntimeTestDsl.kt</ID>
+    <ID>TooManyFunctions:StructureConstraintStatisticsGameTest.kt$terrasect.gametest.StructureConstraintStatisticsGameTest.kt</ID>
+    <ID>TooManyFunctions:StructureConstraints.kt$StructureConstraints$Builder</ID>
+    <ID>TooManyFunctions:SubdivisionStrategy.kt$SubdivisionStrategy : Strategy</ID>
+    <ID>TooManyFunctions:TerrasectFabricClientGameTest.kt$terrasect.gametest.TerrasectFabricClientGameTest.kt</ID>
+    <ID>TooManyFunctions:TerrasectToml.kt$TerrasectToml</ID>
+    <ID>TooManyFunctions:TerrasectTomlWriter.kt$TerrasectTomlWriter$Document</ID>
+    <ID>TooManyFunctions:TomlTable.kt$Table</ID>
+    <ID>TooManyFunctions:VoronoiStrategy.kt$VoronoiStrategy : Strategy</ID>
+    <ID>UnusedParameter:ClimateHandler.kt$ClimateHandler$quadY: Int</ID>
+    <ID>UnusedParameter:TerrasectNeoForge.kt$TerrasectNeoForge$event: FMLCommonSetupEvent</ID>
+    <ID>UnusedParameter:TerrasectNeoForge.kt$TerrasectNeoForge$event: ServerStartingEvent</ID>
+    <ID>UnusedPrivateMember:StructureConstraintStatisticsGameTest.kt$private fun GeneratedStructureStats.countForStructure(structureId: String): Long</ID>
+    <ID>UnusedPrivateProperty:ArchipelagoStrategy.kt$ArchipelagoStrategy.Companion$attempt</ID>
+    <ID>UnusedPrivateProperty:TerrasectNeoForge.kt$TerrasectNeoForge$modContainer: ModContainer</ID>
+    <ID>UnusedPrivateProperty:bounds.kt$i</ID>
+    <ID>UseCheckOrError:RegionDefinitionTest.kt$RegionDefinitionTest.&lt;no name provided&gt;$throw IllegalStateException("boom")</ID>
+  </CurrentIssues>
+</SmellBaseline>

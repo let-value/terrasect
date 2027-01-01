@@ -22,7 +22,7 @@ loaders from a shared codebase. See [`docs/MULTIVERSION.md`](docs/MULTIVERSION.m
 - **`compat/c2me/`**: A Git submodule pointing to [C2ME-fabric](https://github.com/RelativityMC/C2ME-fabric.git), used for performance enhancements.
 - **`versions/`**: Stonecutter-generated per-version projects (git-ignored) — do not edit directly.
 - **`e2e/`, `e2e-compat/`**: Fabric client gametest trees (separate Stonecutter matrices).
-- **`docs/`**: Project docs and operational context (for example `docs/PROJECT_MAP.md`, `docs/AGENT_WORKFLOW.md`, and `docs/TODO.md`) that can speed up onboarding and planning.
+- **`docs/`**: Project docs and operational context (`docs/PROJECT_MAP.md`, `docs/AGENT_WORKFLOW.md`, and `docs/TODO.md`). For cross-file or mixin work, consult the [code-intelligence routing guide](docs/CODE_INTELLIGENCE.md) before editing; ground changes in the smallest relevant graph evidence and existing integration tests.
 
 ## Building and Running
 The project uses **Gradle** as its build system. `common`/`fabric`/`neoforge` are not directly
