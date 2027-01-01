@@ -80,6 +80,8 @@ private data class LootRolls(
   val dungeonApplied: Long,
   val deathItems: Int,
   val deathApplied: Long,
+  val trialItems: Int,
+  val trialApplied: Long,
 )
 
 private fun rollCowDeathLoot(server: MinecraftServer, presetId: String?): Int {
@@ -126,11 +128,18 @@ private fun rollWorldLoot(server: MinecraftServer, presetId: String?): LootRolls
   }
   val beforeDeath = lootAppliedCount()
   val deathItems = rollCowDeathLoot(server, presetId)
+  val beforeTrial = lootAppliedCount()
+  var trialItems = 0
+  val trial = server.reloadableRegistries().getLootTable(BuiltInLootTables.TRIAL_CHAMBERS_REWARD)
+  // The reward table reaches nested raw tables through the unseeded Params consumer overload.
+  trial.getRandomItems(params) { trialItems += it.count }
   return LootRolls(
     dungeonItems,
     beforeDeath - beforeDungeon,
     deathItems,
-    lootAppliedCount() - beforeDeath,
+    beforeTrial - beforeDeath,
+    trialItems,
+    lootAppliedCount() - beforeTrial,
   )
 }
 
@@ -161,7 +170,8 @@ private fun rollLoot(
       }
     )
     log.info(
-      "[{}] preset={} dungeonItems={} over {} rolls dungeonApplied={} cowDeathItems={} deathApplied={}",
+      "[{}] preset={} dungeonItems={} over {} rolls dungeonApplied={} cowDeathItems={} deathApplied={} " +
+        "trialItems={} trialApplied={}",
       scenarioName,
       presetId,
       rolls.dungeonItems,
@@ -169,6 +179,8 @@ private fun rollLoot(
       rolls.dungeonApplied,
       rolls.deathItems,
       rolls.deathApplied,
+      rolls.trialItems,
+      rolls.trialApplied,
     )
     return rolls
   } finally {
@@ -181,8 +193,7 @@ private fun rollLoot(
 // works on the real LootTable.getRandomItems path, using the exact same Region/SelectionConstraints
 // machinery as mob spawning and structure selection (position -> Region via chunk/traverse lookup,
 // then name/tag/mod allow-block evaluation) rather than a bespoke mechanism.
-// Evidence: vanilla rolls produce items, LOOT_APPLIED > 0 (filter ran), constrained rolls = 0
-// items.
+// Vanilla rolls produce items; constrained rolls emit none and count each top-level roll once.
 @Suppress("UnstableApiUsage")
 object LootConstraintBlockAllGameTest : FabricClientGameTest {
   override fun runTest(context: ClientGameTestContext) {
@@ -212,11 +223,7 @@ object LootConstraintBlockAllGameTest : FabricClientGameTest {
         "[block_all] vanilla simple_dungeon rolls must produce items to prove the loot table " +
           "isn't empty by construction (got $vanillaItems over $ROLL_COUNT rolls).",
       )
-      assertTrue(
-        appliedCount > 0,
-        "[block_all] LOOT_APPLIED counter must be > 0 — the runtime loot filter path was " +
-          "exercised in the constrained world (got $appliedCount).",
-      )
+      assertEquals(ROLL_COUNT.toLong(), appliedCount, "one application per dungeon roll")
       assertEquals(
         0,
         constrainedItems,
@@ -232,7 +239,11 @@ object LootConstraintBlockAllGameTest : FabricClientGameTest {
             "block-all must suppress cow death consumer output",
           )
         },
-        { assertTrue(constrained.deathApplied > 0, "cow death route must apply loot constraints") },
+        { assertEquals(1L, constrained.deathApplied, "one application per cow death roll") },
+        { assertTrue(vanilla.trialItems > 0, "vanilla nested trial reward must produce items") },
+        { assertEquals(0, constrained.trialItems, "nested reward must emit no items") },
+        { assertEquals(1L, constrained.trialApplied, "one application per nested reward") },
+        { assertEquals(0L, vanilla.dungeonApplied + vanilla.deathApplied + vanilla.trialApplied) },
       )
       log.info("loot constraints: OK — vanilla loot was suppressed")
     } finally {
