@@ -15,6 +15,7 @@ import org.apache.commons.lang3.function.FailableConsumer
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.extender.ChunkGeneratorStructureStateExtender
 import terrasect.extender.StructurePlacementExtender
 import terrasect.generation.DimensionContext
 
@@ -28,14 +29,16 @@ internal fun runStrongholdFrequencyAudit(context: ClientGameTestContext) {
   val previousPreset = PresetRegistry.forcePresetId
   val previousRegistry = PresetRegistry.presets[FREQUENCY_PRESET]
   check(DISABLED_PRESET !in PresetRegistry.presets) { "disabled baseline must have no registered preset" }
-  PresetRegistry.presets[FREQUENCY_PRESET] = RegionRegistry().apply {
-    setRoot(DIMENSION, "overworld_root")
-    region("overworld_root").structures { frequency(0f) }
-  }
   try {
     lateinit var control: PositiveStart
     runWorld(context, DISABLED_PRESET) { server -> control = findPositiveStart(server) }
-    runWorld(context, FREQUENCY_PRESET) { server -> checkFrequency(server, control) }
+    for (frequency in listOf(1f, 0f)) {
+      PresetRegistry.presets[FREQUENCY_PRESET] = RegionRegistry().apply {
+        setRoot(DIMENSION, "overworld_root")
+        region("overworld_root").structures { frequency(frequency) }
+      }
+      runWorld(context, FREQUENCY_PRESET) { server -> checkFrequency(server, control, frequency) }
+    }
   } finally {
     PresetRegistry.forcePresetId = previousPreset
     if (previousRegistry == null) PresetRegistry.presets.remove(FREQUENCY_PRESET)
@@ -86,6 +89,9 @@ private fun findPositiveStart(server: MinecraftServer): PositiveStart {
   check(DimensionContext.get(DIMENSION) == null) { "inconclusive: baseline has an active Terrasect context" }
   val holder = stronghold(server)
   val state = level.chunkSource.generatorState
+  check((state as ChunkGeneratorStructureStateExtender).`terrasect$getDimensionContext`() == null) {
+    "inconclusive: baseline state has an attached context"
+  }
   val ring = ringPlacement(level, holder)
   check(ringFrequency(ring) == 1f) { "inconclusive: baseline ring placement frequency is not 1" }
   val candidates = checkNotNull(state.getRingPositionsFor(ring)) { "inconclusive: missing baseline ring positions" }
@@ -104,21 +110,26 @@ private fun findPositiveStart(server: MinecraftServer): PositiveStart {
   error("inconclusive: no valid baseline stronghold among nearest four ring candidates $candidates")
 }
 
-private fun checkFrequency(server: MinecraftServer, control: PositiveStart) {
+private fun checkFrequency(server: MinecraftServer, control: PositiveStart, expected: Float) {
   val level = server.overworld()
   val context = checkNotNull(DimensionContext.get(DIMENSION)) { "inconclusive: frequency preset context absent" }
   val rule = checkNotNull(context.root.structures) { "inconclusive: root structure constraints absent" }
-  check(rule.frequency == 0f && rule.spacing == null && rule.separation == null) {
-    "inconclusive: expected only frequency 0"
+  check(rule.frequency == expected && rule.spacing == null && rule.separation == null) {
+    "inconclusive: expected only frequency $expected"
   }
   check(rule.forced.isEmpty() && rule.selection == null) { "inconclusive: force or selection present" }
   val holder = stronghold(server)
   val state = level.chunkSource.generatorState
+  check((state as ChunkGeneratorStructureStateExtender).`terrasect$getDimensionContext`() === context) {
+    "inconclusive: frequency context not attached to the actual state"
+  }
   check(level.seed == control.seed && state.levelSeed == control.placementSeed) { "inconclusive: world seeds differ" }
   val ring = ringPlacement(level, holder)
   val frequency = ringFrequency(ring)
   val position = control.position
-  check(context.traverser.traverse(position.x shl 4, position.z shl 4, context.cache).region === context.root) {
+  val blockX = (position.x shl 4) + 8
+  val blockZ = (position.z shl 4) + 8
+  check(context.traverser.traverse(blockX, blockZ, context.cache).region === context.root) {
     "inconclusive: control candidate does not resolve to the frequency root"
   }
   val positions = checkNotNull(state.getRingPositionsFor(ring)) { "inconclusive: missing constrained ring positions" }
@@ -129,7 +140,10 @@ private fun checkFrequency(server: MinecraftServer, control: PositiveStart) {
     "stronghold frequency constrained: seed={} candidate={} rootFrequency={} ringFrequency={} eligible={} valid={}",
     level.seed, position, rule.frequency, frequency, eligible, valid,
   )
-  if (valid) check(frequency == 1f) { "inconclusive: valid start with unexpected ring frequency $frequency" }
-  check(!valid) { "frequency 0 retained a valid stronghold at $position (ring frequency=$frequency)" }
+  check(frequency == 1f) { "ring identity's original frequency changed to $frequency" }
+  val shouldGenerate = expected == 1f
+  check(eligible == shouldGenerate && valid == shouldGenerate) {
+    "frequency $expected at $position expected eligible and valid=$shouldGenerate, observed $eligible/$valid"
+  }
 }
 //?}
