@@ -371,6 +371,15 @@ them to tracked paths without checking their contents for the version in use.
 
 ---
 
+### Optional Minecraft bytecode navigation
+
+For exact static call sites and approximate intraprocedural control-flow graphs,
+see [the bytecode tools and issue evidence recipes](../tools/bytecode/README.md).
+The tools run offline on explicitly supplied local artifacts and complement the
+source index.
+
+---
+
 ## 2. detekt quality gate
 
 Wired through the official Gradle plugin (version pinned in
