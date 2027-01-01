@@ -2,6 +2,7 @@ package terrasect.handler
 
 import java.util.function.Consumer
 import java.util.function.Predicate
+import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.storage.loot.LootContext
@@ -43,8 +44,9 @@ object LootHandler {
     val dimId = ResourceKeyCompat.getKeyId(level.dimension())
     val ctx = DimensionContext.get(dimId) ?: return null
     val lookup = ctx.lootLookup ?: return null
-    val blockX = origin.x.toInt()
-    val blockZ = origin.z.toInt()
+    val block = BlockPos.containing(origin)
+    val blockX = block.x
+    val blockZ = block.z
     val chunk = level.getChunk(blockX shr 4, blockZ shr 4)
     val region =
       (chunk as? ChunkAccessExtender)?.`terrasect$getContext`()?.getRegion(blockX, blockZ)
