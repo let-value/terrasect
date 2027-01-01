@@ -24,10 +24,12 @@ import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.extender.ChunkGeneratorStructureStateExtender
 import terrasect.generation.DimensionContext
 
 private val log = LoggerFactory.getLogger("OtherDimensionGameTest")
@@ -499,10 +501,13 @@ object DimensionContextIsolationGameTest : FabricClientGameTest {
       PresetRegistry.forcePresetId = OVERWORLD_PRESET
       val first = createWorld(context)
       try {
-        assertNotNull(
-          DimensionContext.get(OVERWORLD_DIM),
-          "[isolation] world 1 roots the overworld — its context must be registered",
-        )
+        onServer(first) { server ->
+          val state =
+            server.overworld().chunkSource.generatorState as ChunkGeneratorStructureStateExtender
+          val owned = state.`terrasect$getDimensionContext`()
+          assertNotNull(owned, "[isolation] world 1 must own an overworld context")
+          assertSame(owned, DimensionContext.get(OVERWORLD_DIM), "world 1 context identity")
+        }
         assertNull(
           DimensionContext.get(NETHER_DIM),
           "[isolation] world 1 has no nether root — no nether context may be registered " +
@@ -511,6 +516,12 @@ object DimensionContextIsolationGameTest : FabricClientGameTest {
       } finally {
         first.close()
       }
+
+      assertNull(
+        DimensionContext.get(OVERWORLD_DIM),
+        "[isolation] world 1 closed but retained its overworld context " +
+          "(registered: ${dimensionContextIds()})",
+      )
 
       PresetRegistry.forcePresetId = NETHER_PRESET
       val second = createWorld(context)
