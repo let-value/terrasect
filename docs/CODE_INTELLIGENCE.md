@@ -6,10 +6,13 @@ operating cost on concrete tasks.
 
 | Layer | Question | Tool |
 |---|---|---|
-| Semantic index | Where is X defined; which files reference it | [SCIP](https://scip-code.org): `scip-java` indexer (Docker Compose) + `scip` CLI (host) |
-| Quality analysis | What's wrong; what to refactor; CI gate | [detekt](https://detekt.dev) via the Gradle plugin, baseline-ratcheted |
-| Structural query/rewrite | Find/rewrite code by AST shape | *deferred* — `ast-grep` is installed on dev machines but not integrated |
-| Agent navigation & scoped impact | What does this edit touch? refs, callers, dead exports, ranked impact | Crux MCP tools over the same index (`tools/crux/ask.sh`) |
+| Local navigation (default) | Known names, errors, and narrow source paths | `rg` / source inspection |
+| Semantic index (core) | Where is X defined; which files reference it | [SCIP](https://scip-code.org): `scip-java` indexer (Docker Compose) + `scip` CLI (host) |
+| Quality analysis (core) | Enforceable source defects, baseline-ratcheted CI | [detekt](https://detekt.dev) via the Gradle plugin |
+| Structural query/rewrite (selective) | Find/rewrite code by AST shape | `ast-grep` on dev machines; no repository dependency |
+| Agent navigation (selective) | Narrow symbol references, callers, dead exports | Crux MCP tools over the same index (`tools/crux/ask.sh`) |
+| Ranked cross-file impact (selective) | Bounded source evidence around exact symbol seeds | `tools/scip/context.py` |
+| JVM bytecode (selective) | Exact invocation, transformed control flow and folded event witnesses | ASM `CallSites`, `Cfg`, event slice, and `javap` ([recipes](../tools/bytecode/README.md)) |
 | Code-facts DB & graph UI (optional legacy experiment) | Entity-level Angle queries; browsable architecture graph | Glean via the `glean-legacy` Compose profile; Crux already exports graph HTML |
 
 A SCIP index is navigation, not judgment: it never says a method is too complex.
@@ -377,6 +380,55 @@ For exact static call sites and approximate intraprocedural control-flow graphs,
 see [the bytecode tools and issue evidence recipes](../tools/bytecode/README.md).
 The tools run offline on explicitly supplied local artifacts and complement the
 source index.
+
+### Tool selection from January 2027 dogfood
+
+Route by the question rather than requiring a graph query for every task.
+
+- Start with source search, SCIP when exact compiler-resolved references matter,
+  and detekt/tests for validation. In one 26.2.x trial, ast-grep 0.51.4 found 20
+  active Java injection annotations versus 33 textual hits (the latter included
+  comments and inactive variants). AST shape is not semantic resolution.
+- Use ranked context for cross-file change impact when a few exact seeds suffice.
+  In the Registry pilot above, aggregate input fell about 33% for Terra and 28%
+  for Luna. A separate TerraBlender regression-plan pilot used a compact
+  event-folded CFG: aggregate input fell about 31% for Terra, but increased
+  slightly for Luna, which also confused ASM instruction indices with actual
+  bytecode offsets. Confirm offsets with `javap`; these small, task-specific
+  pilots do not establish universal improvement or billing savings.
+- ArchUnit 1.5.1 and JDK 25 `jdeps` worked as independent compiled-method/class
+  dependency checks, but add no mandatory dependency. Compiled edges omit
+  inlined source calls, and static references do not imply runtime dispatch.
+- Keep Glean opt-in unless a concrete query needs its richer database.
+
+**Experimental interprocedural/receiver analysis (not dependencies):**
+[SootUp](https://soot-oss.github.io/SootUp/) 4.0.0 Jimple and CHA/RTA produced
+useful bounded call graphs from actual transformed 26.2 Fabric classes.
+Use analysis-only classpath overlays: retain exact transformed classes and
+required interfaces, exclude concrete untransformed mixin definitions where
+they would pollute dispatch, and record missing libraries.
+
+SootUp's CHA-seeded Spark (`SparkCallGraphConfig`,
+`onFlyCallGraph(false)`) distinguished separate allocation and router
+`Operation` lambdas in a synthetic fixture where CHA/RTA returned both.
+It repeated that distinction on an isolated transformed NoiseChunk candidate
+in about two seconds, preserving the constructor/consumption chain. But
+Spark also omitted real callback/positional targets when the independent
+TerraBlender roots lacked externally supplied receivers. Do not infer the
+absence of a runtime call from a missing points-to edge; compare with CHA,
+exact bytecode and tests.
+[Issue #82](https://github.com/let-value/terrasect/issues/82#issuecomment-8275103582)
+and [issue #86](https://github.com/let-value/terrasect/issues/86#issuecomment-8275103959)
+record the exact historical recipes and limitations.
+
+WALA 1.9.0 0-CFA and 0-1-CFA also separated the two synthetic lambda targets,
+but a bounded real Minecraft attempt reached 40,000 nodes without a complete
+result. SootUp/Heros IFDS distinguished a finite explicit marker protocol
+in a nested restoration fixture, not general ThreadLocal alias/lifetime
+semantics; exception return-site modeling remained incomplete. Spark on-the-fly
+and Qilin did not complete the bounded fixture trials (timeout/heap exhaustion).
+Keep these tools experimental; they are options to re-evaluate when the
+actual task justifies their setup and coverage costs.
 
 ---
 
