@@ -165,6 +165,8 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
     "anchor changed forced site identity or radius"
   }
   check(start && decision.banned && valid) { "anchored forced start missing at translated world chunk $expected" }
+  checkBoundedCandidates(server, forced, ctx.traverser, ctx.cache, plan)
+  checkDetachedRootCandidates(server)
   check(rawDecision.starts.none { sameSite(it, plan) }) {
     "anchored plan still indexed the same site at raw generator chunk $raw"
   }

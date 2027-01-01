@@ -75,6 +75,129 @@ private constructor(
     return ForcedChunkDecision(step.region, banned, starts ?: emptyList())
   }
 
+  private data class Instance(val region: Region, val prefix: List<Byte>)
+
+  private data class SiteKey(
+    val holder: Holder<Structure>,
+    val index: Int,
+    val blockX: Int,
+    val blockZ: Int,
+    val radius: Float,
+  )
+
+  fun findCandidates(
+    traverser: Traverser,
+    cache: RegionsCache?,
+    requested: Set<Holder<Structure>>,
+    chunkXs: IntRange,
+    chunkZs: IntRange,
+  ): List<ForcedStructureStart> {
+    if (requested.isEmpty() || chunkXs.isEmpty() || chunkZs.isEmpty()) return emptyList()
+    val relevant = mutableSetOf<Region>()
+    if (!markRelevant(traverser.root, requested, relevant)) return emptyList()
+    val seen = mutableSetOf<Instance>()
+    val chunks = mutableSetOf<Pair<Int, Int>>()
+    val bounds = chunkXs to chunkZs
+    collectCandidatesAt(
+      traverser.iterate((chunkXs.first shl 4) + 8, (chunkZs.first shl 4) + 8, cache),
+      requested,
+      seen,
+      chunks,
+      bounds,
+    )
+    val descentXs = if (relevant.size > 1) chunkXs else IntRange.EMPTY
+    for (cx in descentXs) {
+      for (cz in chunkZs) {
+        var step = traverser.iterate((cx shl 4) + 8, (cz shl 4) + 8, cache).next()
+        while (step != null && step.region in relevant) {
+          collectCandidatesAt(step, requested, seen, chunks, bounds)
+          step = step.next()
+        }
+      }
+    }
+    return chunks
+      .flatMap { (cx, cz) ->
+        query(traverser, cache, cx, cz).starts.filter { it.entry.holder in requested }
+      }
+      .distinctSites()
+  }
+
+  // Experimental comparison: retain only the root-only and no-match shortcuts.
+  fun findCandidatesLiteral(
+    traverser: Traverser,
+    cache: RegionsCache?,
+    requested: Set<Holder<Structure>>,
+    chunkXs: IntRange,
+    chunkZs: IntRange,
+  ): List<ForcedStructureStart> {
+    if (requested.isEmpty() || chunkXs.isEmpty() || chunkZs.isEmpty()) return emptyList()
+    val matching = specs.filterValues { spec -> spec.entries.any { it.holder in requested } }
+    if (matching.isEmpty()) return emptyList()
+    val rootSpec = matching[traverser.root]
+    if (matching.size == 1 && rootSpec != null) {
+      val step = traverser.iterate((chunkXs.first shl 4) + 8, (chunkZs.first shl 4) + 8, cache)
+      return planFor(rootSpec, step)
+        .sites
+        .filter {
+          it.chunkX in chunkXs &&
+            it.chunkZ in chunkZs &&
+            rootSpec.entries[it.index].holder in requested
+        }
+        .map { ForcedStructureStart(rootSpec.entries[it.index], it) }
+        .distinctSites()
+    }
+    val result = mutableListOf<ForcedStructureStart>()
+    for (cx in chunkXs) {
+      for (cz in chunkZs) {
+        result.addAll(
+          query(traverser, cache, cx, cz).starts.filter { it.entry.holder in requested }
+        )
+      }
+    }
+    return result.distinctSites()
+  }
+
+  private fun List<ForcedStructureStart>.distinctSites(): List<ForcedStructureStart> = distinctBy {
+    SiteKey(it.entry.holder, it.site.index, it.site.blockX, it.site.blockZ, it.site.radius)
+  }
+
+  private fun markRelevant(
+    region: Region,
+    requested: Set<Holder<Structure>>,
+    relevant: MutableSet<Region>,
+  ): Boolean {
+    var matches = specs[region]?.entries?.any { it.holder in requested } == true
+    if (region.hasChildren) {
+      for (child in region.strategy?.targets.orEmpty()) {
+        if (markRelevant(child, requested, relevant)) matches = true
+      }
+    }
+    if (matches) relevant.add(region)
+    return matches
+  }
+
+  private fun collectCandidatesAt(
+    step: TraversalStep,
+    requested: Set<Holder<Structure>>,
+    seen: MutableSet<Instance>,
+    chunks: MutableSet<Pair<Int, Int>>,
+    bounds: Pair<IntRange, IntRange>,
+  ) {
+    val spec = specs[step.region] ?: return
+    if (spec.entries.none { it.holder in requested }) return
+    val instance = Instance(step.region, List(step.id.position()) { step.id.get(it) })
+    if (!seen.add(instance)) return
+    for (site in planFor(spec, step).sites) {
+      if (
+        spec.entries[site.index].holder in requested &&
+          site.chunkX in bounds.first &&
+          site.chunkZ in bounds.second
+      ) {
+        chunks.add(site.chunkX to site.chunkZ)
+      }
+    }
+  }
+
   // Lists every forced site of every region instance containing the given block position, for
   // debugging and tests; the chunk-generation hot path uses query instead.
   fun sitesAt(

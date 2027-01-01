@@ -9,19 +9,26 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
 import net.minecraft.core.registries.Registries
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.levelgen.structure.Structure
 import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
+import terrasect.cache.RegionsCache
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.definition.Strategy
 import terrasect.generation.DimensionContext
 import terrasect.generation.ForcedSite
+import terrasect.generation.Traverser
+import terrasect.lookup.CompiledForcedStructures
+import terrasect.lookup.ForcedStructureStart
 
 private val log = LoggerFactory.getLogger("ForcedStructureGameTest")
 
@@ -67,6 +74,143 @@ private fun registerPresets() {
         frequency(1f)
       }
     }
+}
+
+private data class CandidateKey(
+  val holder: Holder<Structure>,
+  val index: Int,
+  val x: Int,
+  val z: Int,
+  val radius: Float,
+)
+
+private fun candidateKey(start: ForcedStructureStart) = CandidateKey(
+  start.entry.holder, start.site.index, start.site.blockX, start.site.blockZ, start.site.radius,
+)
+
+private fun firstPlanned(
+  forced: CompiledForcedStructures,
+  traverser: Traverser,
+  cache: RegionsCache,
+  requested: Set<Holder<Structure>>,
+  bounds: Pair<IntRange, IntRange>,
+): Pair<Int, CandidateKey?> {
+  var queries = 0
+  for (cx in bounds.first) for (cz in bounds.second) {
+    queries++
+    val start = forced.query(traverser, cache, cx, cz).starts.firstOrNull { it.entry.holder in requested }
+    if (start != null) return queries to candidateKey(start)
+  }
+  return queries to null
+}
+
+internal fun checkDetachedRootCandidates(server: MinecraftServer) {
+  val registry = RegionRegistry()
+  registry.region("bounded_detached_root").structures { force(FORCED_ID) }
+  val traverser = Traverser(server.overworld().seed, registry.buildTree("bounded_detached_root"))
+  val cache = RegionsCache(200)
+  val forced = checkNotNull(CompiledForcedStructures.build(traverser.seed, traverser.root, server.registryAccess()))
+  val known = forced.sitesAt(traverser, cache, 0, 0).single()
+  checkBoundedCandidates(server, forced, traverser, cache, known)
+  checkTwoBudgetCandidates(server)
+}
+
+private fun checkTwoBudgetCandidates(server: MinecraftServer) {
+  val registry = RegionRegistry()
+  registry.region("root").strategy(Strategy.hex().tiling())
+  registry.region("tile").parent("root").radius(256).structures {
+    forceRadius(FORCED_ID, 32)
+    forceRadius(DENSE_FILLER_ID, 24)
+  }
+  val traverser = Traverser(server.overworld().seed, registry.buildTree("root"))
+  val cache = RegionsCache(200)
+  val forced = checkNotNull(CompiledForcedStructures.build(traverser.seed, traverser.root, server.registryAccess()))
+  val planned = forced.sitesAt(traverser, cache, 8, 8)
+  check(planned.size == 2)
+  val xs = planned.minOf { it.site.chunkX }..planned.maxOf { it.site.chunkX }
+  val zs = planned.minOf { it.site.chunkZ }..planned.maxOf { it.site.chunkZ }
+  val both = planned.map { it.entry.holder }.toSet()
+  for (requested in listOf(setOf(planned.first().entry.holder), both)) {
+    val expected = buildSet {
+      for (cx in xs) for (cz in zs) {
+        forced.query(traverser, cache, cx, cz).starts.filter { it.entry.holder in requested }
+          .forEach { add(candidateKey(it)) }
+      }
+    }
+    check(planned.filter { it.entry.holder in requested }.all { candidateKey(it) in expected })
+    check(forced.findCandidates(traverser, cache, requested, xs, zs).map(::candidateKey).toSet() == expected)
+    check(forced.findCandidatesLiteral(traverser, cache, requested, xs, zs).map(::candidateKey).toSet() == expected)
+    log.info("bounded two-budget oracle: requested={} starts={}", requested.size, expected.size)
+  }
+}
+
+internal fun checkBoundedCandidates(
+  server: MinecraftServer,
+  forced: CompiledForcedStructures,
+  traverser: Traverser,
+  cache: RegionsCache,
+  known: ForcedStructureStart,
+) {
+  val site = known.site
+  val wanted = setOf(known.entry.holder)
+  val other = server.registryAccess().lookupOrThrow(Registries.STRUCTURE).listElements()
+    .filter { it.key().identifier().toString() == "minecraft:stronghold" }.findFirst().orElseThrow()
+  fun fresh() = checkNotNull(CompiledForcedStructures.build(traverser.seed, traverser.root, server.registryAccess()))
+
+  fun compare(
+    xs: IntRange, zs: IntRange, requested: Set<Holder<Structure>>, cold: Boolean = false,
+  ): Set<CandidateKey> {
+    fun planner() = if (cold) fresh() else forced
+    fun runCache() = if (cold) RegionsCache(200) else cache
+    val oracle = planner()
+    val candidate = planner()
+    val literal = planner()
+    val early = planner()
+    val oracleCache = runCache()
+    val candidateCache = runCache()
+    val literalCache = runCache()
+    val earlyCache = runCache()
+    val before = System.nanoTime()
+    val expected = buildSet {
+      for (cx in xs) for (cz in zs) {
+        oracle.query(traverser, oracleCache, cx, cz).starts
+          .filter { it.entry.holder in requested }.forEach { add(candidateKey(it)) }
+      }
+    }
+    val oracleNanos = System.nanoTime() - before
+    val started = System.nanoTime()
+    val actual = candidate.findCandidates(traverser, candidateCache, requested, xs, zs).map(::candidateKey)
+    val candidateNanos = System.nanoTime() - started
+    val literalStarted = System.nanoTime()
+    val simple = literal.findCandidatesLiteral(traverser, literalCache, requested, xs, zs).map(::candidateKey)
+    val literalNanos = System.nanoTime() - literalStarted
+    val earlyStarted = System.nanoTime()
+    val (queries, first) = firstPlanned(early, traverser, earlyCache, requested, xs to zs)
+    val earlyNanos = System.nanoTime() - earlyStarted
+    log.info(
+      "bounded forced oracle: root={} x={} z={} cells={} requested={} cold={} starts={} " +
+        "oracleNs={} candidateNs={} literalNs={} firstPlannedQueries={} firstPlannedNs={}",
+      traverser.root.name, xs, zs, xs.count() * zs.count(), requested.size, cold, expected.size,
+      oracleNanos, candidateNanos, literalNanos, queries, earlyNanos,
+    )
+    check(expected == actual.toSet() && actual.size == expected.size) { "bounded candidate parity failed" }
+    check(expected == simple.toSet() && simple.size == expected.size) { "literal candidate parity failed" }
+    check(if (expected.isEmpty()) first == null else first != null && first in expected)
+    return expected
+  }
+
+  val xs = site.chunkX - 2..site.chunkX
+  val zs = site.chunkZ - 2..site.chunkZ
+  check(candidateKey(known) in compare(xs, zs, wanted)) { "bounded inclusive range misses a genuine forced site" }
+  check(candidateKey(known) !in compare(site.chunkX - 3 until site.chunkX, zs, wanted))
+  val cellX = Math.floorDiv(site.chunkX, 32) * 32
+  val cellZ = Math.floorDiv(site.chunkZ, 32) * 32
+  val cellXs = cellX until cellX + 32
+  val cellZs = cellZ until cellZ + 32
+  check(candidateKey(known) in compare(cellXs, cellZs, wanted, cold = true))
+  check(candidateKey(known) in compare(cellXs, cellZs, wanted))
+  check(compare(cellXs, cellZs, setOf(other)).isEmpty())
+  compare(-3..-1, -3..-1, wanted)
 }
 
 // Forces a plains village on the overworld root region and verifies, at STRUCTURE_STARTS
@@ -222,6 +366,7 @@ object ForcedStructureGameTest : FabricClientGameTest {
         "$FORCED_ID StructureStart",
     )
     assertTrue(forcedStart!!.isValid, "[$presetId] forced StructureStart must be valid")
+    if (!expectDenseOutside) checkBoundedCandidates(server, forced, ctx.traverser, ctx.cache, start)
 
     val extraStarts = mutableListOf<String>()
     val radiusSq = site.radius.toDouble() * site.radius.toDouble()
