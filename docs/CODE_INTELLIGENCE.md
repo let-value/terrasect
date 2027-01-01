@@ -98,12 +98,21 @@ jq -r '.documents[] as $d | $d.occurrences[]?
 
 ### Structural insights
 
-`tools/scip/insights.py` runs four structural analyses over a converted index
-(references = mentions in non-defining documents; scip-java does not populate
-occurrence roles):
+`tools/scip/insights.py` runs four structural analyses over `index.scip` (or
+a JSON dump supplied with `--index index.json`). It uses exact symbol IDs in
+`documents[].symbols` to determine owners, and occurrences in other documents
+as cross-file mentions. Only `common/src/main` and `common/src/test` Kotlin and
+Java sources are included. Ambiguous and missing owners are counted and excluded
+from edges; no filename guesses are made. Coverage and unique directed file-edge
+counts appear in every mode, along with indexed document counts and a path-only
+comparison against checked-out common sources. Missing paths indicate partial
+coverage; this does not verify index freshness or cover generated and other-loader
+sources. These mentions are type references, not method calls. The former `--db`
+option was intentionally replaced by `--index`; `index.db` remains available for
+SQL queries described above.
 
 ```sh
-python3 tools/scip/insights.py all       # hubs + seams + cycles + dead candidates
+python3 tools/scip/insights.py all --index index.scip  # hubs + seams + cycles + dead candidates
 python3 tools/scip/insights.py cycles    # mutual file dependencies only
 python3 tools/scip/insights.py dead      # zero-external-reference type candidates
 ```
@@ -127,7 +136,7 @@ algorithms (stdlib only) over the same dependency graph, suggesting a better
 shape for the code:
 
 ```sh
-python3 tools/scip/shape.py all       # cycles + layers + clusters + hubs
+python3 tools/scip/shape.py all --index index.scip  # cycles + layers + clusters + hubs
 python3 tools/scip/shape.py cycles    # SCC components + in-component cut list
 python3 tools/scip/shape.py layers    # target hierarchy + upward violations
 python3 tools/scip/shape.py clusters  # communities vs packages (modularity Q)
@@ -142,9 +151,10 @@ python3 tools/scip/shape.py clusters  # communities vs packages (modularity Q)
 - **hubs** — fan-in concentration (facade/split candidates)
 
 Graph = first-party main sources only; edge A→B = "A mentions a type symbol
-defined in B". Output is evidence-backed guidance, not verdicts: the greedy
-FAS gives a feasible cut set, not a proven minimum, and cluster ties can
-shift boundaries.
+defined in B". Shape also reports its main-only edge count; ownership coverage
+and the full edge count include main and test sources. Output is evidence-backed
+guidance, not verdicts: the greedy FAS gives a feasible cut set, not a proven
+minimum, and cluster boundaries are heuristic.
 
 ### Agent navigation: Crux
 

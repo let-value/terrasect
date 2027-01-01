@@ -53,3 +53,7 @@ index.db-wal
 .scip-nav/
 .crux/
 .glean-cache/
+
+# Python graph tooling bytecode
+__pycache__/
+*.py[cod]

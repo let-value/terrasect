@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Architecture shape solver over a converted SCIP index.
+"""Architecture shape solver over a SCIP index.
 
 Answers "what better shape could the code take?" with ranked, evidence-backed
 suggestions computed by graph algorithms (stdlib only):
@@ -16,7 +16,7 @@ Graph: first-party MAIN sources only (common/src/main/**). Edge A->B means
 "A mentions a type symbol defined in B". Blast radii count all dependents
 (including tests) from the full index.
 
-Usage: python3 tools/scip/shape.py [all|cycles|layers|clusters|hubs] [--db PATH] [--top N]
+Usage: python3 tools/scip/shape.py [all|cycles|layers|clusters|hubs] [--index PATH] [--top N]
 """
 
 import argparse
@@ -24,7 +24,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from insights import analyze, load
+from insights import analyze, coverage, load
 
 MAIN = "common/src/main/"
 
@@ -60,7 +60,7 @@ def sccs(nodes, adj):
         counter[0] += 1
         stack.append(v)
         on_stack[v] = True
-        for w in adj.get(v, frozenset()):
+        for w in sorted(adj.get(v, frozenset())):
             if w not in index:
                 connect(w)
                 lowlink[v] = min(lowlink[v], lowlink[w])
@@ -171,18 +171,21 @@ def modularity(nodes, undirected, label):
             if label[v] == label[u]:
                 internal[label[v]] += 1
     q = 0.0
-    for lab in set(label.values()):
+    for lab in sorted(set(label.values())):
         deg_sum = sum(degree[v] for v in nodes if label[v] == lab)
         q += internal[lab] / (2 * edges) - (deg_sum / (2 * edges)) ** 2
     return q
 
 
 def report(args):
-    docs, symbols, edges = load(args.db)
-    _, fanin, fanout, _ = analyze(docs, symbols, edges)
+    docs, owners, occurrences = load(args.index)
+    types, fanin, fanout, _ = analyze(docs, owners, occurrences)
+    coverage(docs, types, owners, fanout)
     nodes, deps, rdeps = build_graph(fanout, fanin)
     if not nodes:
-        sys.exit("no first-party main-source dependency graph found in " + str(args.db))
+        sys.exit("no first-party main-source dependency graph found in " + str(args.index))
+
+    print(f"main graph: {len(nodes)} nodes; {sum(len(ds) for ds in deps.values())} directed cross-file edges")
 
     undirected = defaultdict(set)
     for a, ds in deps.items():
@@ -258,7 +261,7 @@ def report(args):
                 pkg_split[p].add(i)
         splits = [
             (p, cs)
-            for p, cs in sorted(pkg_split.items(), key=lambda kv: -len(kv[1]))
+            for p, cs in sorted(pkg_split.items(), key=lambda kv: (-len(kv[1]), kv[0]))
             if len(cs) > 1
         ]
         for pkg, cs in splits[:6]:
@@ -279,7 +282,7 @@ def main():
     parser.add_argument(
         "mode", nargs="?", default="all", choices=["all", "cycles", "layers", "clusters", "hubs"]
     )
-    parser.add_argument("--db", type=Path, default=Path("index.db"))
+    parser.add_argument("--index", type=Path, default=Path("index.scip"))
     parser.add_argument("--top", type=int, default=10)
     report(parser.parse_args())
 
