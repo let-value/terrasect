@@ -13,7 +13,6 @@ operating cost on concrete tasks.
 | Agent navigation (selective) | Narrow symbol references, callers, dead exports | Crux MCP tools over the same index (`tools/crux/ask.sh`) |
 | Ranked cross-file impact (selective) | Bounded source evidence around exact symbol seeds | `tools/scip/context.py` |
 | JVM bytecode (selective) | Exact invocation, transformed control flow and folded event witnesses | ASM `CallSites`, `Cfg`, event slice, and `javap` ([recipes](../tools/bytecode/README.md)) |
-| Code-facts DB & graph UI (optional legacy experiment) | Entity-level Angle queries; browsable architecture graph | Glean via the `glean-legacy` Compose profile; Crux already exports graph HTML |
 
 A SCIP index is navigation, not judgment: it never says a method is too complex.
 detekt is judgment without resolution: it can't answer "who calls this". Use
@@ -274,37 +273,26 @@ conditions cost more and normal search was sufficient. Use the tool only when
 the task benefits from cross-file context; these small pilots are not a
 general efficiency or correctness guarantee.
 
-### Optional legacy code-facts DB: Glean
+### Retired experiment: Glean
 
-Glean (Meta) stores SCIP-derived facts in a queryable database with the Angle
-query language and a Hyperlink web UI. A repeat offline probe on the pinned
-2024-06 amd64 demo image imported the filtered Terrasect facts and returned
-reference facts. It has not demonstrated a navigation advantage over direct
-SCIP/SQLite or Crux in the Terra/Luna task trials. Do not start it as an agent
-prerequisite; it is an explicit manual experiment:
+Glean (Meta) stores SCIP-derived facts for Angle queries and the Hyperlink UI.
+The pinned 2024-06 amd64 demo image imported the filtered Terrasect index,
+but added no demonstrated navigation advantage over direct SCIP/SQLite or Crux
+in the Terra/Luna trials. Its image was about 3.12 GB and the older schema
+discarded 54,882 of 317,421 converted facts (17.3%), including implementation/
+enclosing and signature information. The resulting DB contained 61,956 references
+and 10,581 definitions. The reload process also replaced the old derived DB
+before validating the new one. We therefore retired the Compose service and
+helper scripts rather than maintain a second graph stack.
 
-```sh
-tools/glean/install.sh        # build scip_to_glean from a pinned commit (once)
-tools/glean/refresh.sh        # index.scip -> convert -> schema-filter -> .glean-cache/
-docker compose --profile glean-legacy up -d glean # optional UI at http://localhost:8888
-```
-
-Query the running instance:
-
-```sh
-docker compose --profile glean-legacy exec glean glean --service localhost:12345 stats --db terrasect/0 --per-predicate
-docker compose --profile glean-legacy exec glean glean --service localhost:12345 query --db terrasect/0 --limit 5 \
-  'scip.SymbolName { symbol = S, name = "Traverser" }; scip.Reference { symbol = S }'
-```
-
-Verified caveats: the image predates the current converter output, so
-`refresh.sh` filters facts to the image schema (dropping `IsImplementation`, `EnclosingRange`,
-`EnclosingSymbol` and `SymbolSignature` among other facts — ~17% total); the image is
-amd64-only (emulated); the DB lives in the `glean-db` named volume and
-reloads whenever `.glean-cache/facts2.json` changes; Hyperlink's `--repo`
-takes the bare name (`terrasect`, no `/0`). A reload currently deletes the old
-derived database before loading the new one; a failed reload leaves no usable
-previous database. Preserve any existing volume if retiring the experiment.
+The exact historical implementation and commands remain in commit
+[`6f673d9`](https://github.com/let-value/terrasect/tree/6f673d98313f4d0d08e79055703bb17e6a56590d):
+`tools/glean/{install,refresh,serve}.sh`, `filter-facts.py`,
+`docker compose --profile glean-legacy up -d glean`, and the Angle reference
+query in that revision of this document. The demo image was
+`ghcr.io/facebookincubator/glean/demo@sha256:eec9d45a51f7c0bcc8d2260b3e519cd633034851b84cda0bf9d0f91bc8ba6a10`.
+For a deliberate future experiment use an isolated historical worktree, not the
+current developer workflow. Existing local volumes/cache are not deleted.
 
 ### Third-party consumers (evaluated 2026-12)
 
@@ -312,20 +300,8 @@ previous database. Preserve any existing volume if retiring the experiment.
   and npm alike); its parser requires pre-`TypedRange` occurrence ranges and
   cannot read scip-java 0.14.x output; its tree-sitter layer ships no Kotlin
   grammar. Re-evaluate only if maintenance resumes with TypedRange support.
-- **Glean** (`facebookincubator/Glean`, Meta) — **optional legacy experiment** (initially evaluated 2026-12;
-  re-evaluated 2027-01; see above): local code-facts
-  DB + Angle query language + Hyperlink web UI, consuming SCIP via
-  `scip_to_glean`. Proven end-to-end on this repo's index:
-  317K facts → 262K after schema filtering → DB with 61,956 `scip.Reference`,
-  10,581 `scip.Definition` (+ derived `*Location` facts), 5,915 KDoc facts;
-  live Angle joins resolve references to exact file:line:col, and Kotlin/Java
-  are first-class language labels. Caveats: the only public image is the
-  2024-06 amd64 `demo` (upstream image pipeline failing since — all weekly
-  runs red), so facts must be filtered to its older schema (loses
-  `IsImplementation`/`EnclosingSymbol`/`SymbolSignature`); the converter must
-  be built from source (edition-2024 patch); queries run through a local
-  glean-server + Hyperlink UI. Re-evaluate if upstream rebuilds the image or
-  building the current stack becomes tractable.
+- **Glean** (`facebookincubator/Glean`, Meta) — **retired**; see the historical
+  experiment above.
 - **scip-query** (`PlunderStruck/scip-query`) — **NO-GO** for this repo:
   SCIP-native and agent-focused (evidence packets, diff-impact, architecture
   rules, co-change mining), but Kotlin is a text-parsing fallback tier (no
@@ -403,7 +379,7 @@ Route by the question rather than requiring a graph query for every task.
 - ArchUnit 1.5.1 and JDK 25 `jdeps` worked as independent compiled-method/class
   dependency checks, but add no mandatory dependency. Compiled edges omit
   inlined source calls, and static references do not imply runtime dispatch.
-- Keep Glean opt-in unless a concrete query needs its richer database.
+- Do not maintain a second facts DB until a concrete query demonstrates unique value.
 
 **Experimental interprocedural/receiver analysis (not dependencies):**
 [SootUp](https://soot-oss.github.io/SootUp/) 4.0.0 Jimple and CHA/RTA produced
