@@ -3,10 +3,12 @@ package terrasect.gametest
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.Registries
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.storage.loot.BuiltInLootTables
 import net.minecraft.world.level.storage.loot.LootParams
@@ -21,6 +23,8 @@ import org.slf4j.LoggerFactory
 import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.definition.Strategy
+import terrasect.extender.ChunkAccessExtender
 import terrasect.generation.DimensionContext
 import terrasect.instrumentation.InMemoryBackend
 import terrasect.instrumentation.Instr
@@ -40,7 +44,9 @@ private fun registerBlockAllPreset() {
   PresetRegistry.presets[BLOCK_ALL_PRESET] =
     RegionRegistry().apply {
       setRoot("minecraft:overworld", "overworld_root")
-      region("overworld_root").loot { blockMods("minecraft") }
+      region("overworld_root").strategy(Strategy.subdivision().tiling())
+      region("blocked").parent("overworld_root").budget(128).loot { blockMods("minecraft") }
+      region("open").parent("overworld_root").budget(128)
     }
 }
 
@@ -82,18 +88,59 @@ private data class LootRolls(
   val deathApplied: Long,
   val trialItems: Int,
   val trialApplied: Long,
+  val fractional: List<FractionalRoll>,
 )
 
-private fun rollCowDeathLoot(server: MinecraftServer, presetId: String?): Int {
-  val level = server.overworld()
+private data class FractionalRoll(
+  val x: Double,
+  val allowed: Boolean,
+  val items: Int,
+  val beef: Int,
+  val applied: Long,
+)
+
+private fun checkLootRegion(
+  server: MinecraftServer,
+  presetId: String?,
+  pos: Vec3,
+  allowed: Boolean,
+) {
   val dimension = DimensionContext.get("minecraft:overworld")
-  if (presetId == BLOCK_ALL_PRESET) {
-    val active = checkNotNull(dimension)
-    val region = active.traverser.traverse(8, 8, active.cache).region
-    check(region === active.root && !checkNotNull(active.lootLookup).allowDrop(region, Items.BEEF))
-  } else {
+  if (presetId != BLOCK_ALL_PRESET) {
     check(dimension == null)
+    return
   }
+  val active = checkNotNull(dimension)
+  val lookup = checkNotNull(active.lootLookup)
+  val block = BlockPos.containing(pos)
+  val region = active.traverser.traverse(block.x, block.z, active.cache).region
+  val chunk = server.overworld().getChunk(block.x shr 4, block.z shr 4) as ChunkAccessExtender
+  val cached = chunk.`terrasect$getContext`()?.getRegion(block.x, block.z)
+  check(cached == null || cached === region)
+  check(region.name == if (allowed) "open" else "blocked")
+  check(lookup.allowDrop(region, Items.BEEF) == allowed)
+  if (pos.x != pos.x.toInt().toDouble()) {
+    val truncated = active.traverser.traverse(pos.x.toInt(), block.z, active.cache).region
+    check(lookup.allowDrop(truncated, Items.BEEF) != allowed)
+    log.info(
+      "fractional origin={} floor={} owner={} trunc={} owner={} cached={}",
+      pos.x,
+      block.x,
+      region.name,
+      pos.x.toInt(),
+      truncated.name,
+      cached != null,
+    )
+  }
+}
+
+private fun rollCowDeathLoot(
+  server: MinecraftServer,
+  presetId: String?,
+  x: Double = 8.0,
+  allowed: Boolean = false,
+): List<ItemStack> {
+  val level = server.overworld()
   val cowType =
     server
       .registryAccess()
@@ -104,12 +151,13 @@ private fun rollCowDeathLoot(server: MinecraftServer, presetId: String?): Int {
       .orElseThrow()
       .value()
   val cow = checkNotNull(cowType.create(level, EntitySpawnReason.COMMAND)) as LivingEntity
-  cow.setPos(8.0, 60.0, 8.0)
+  cow.setPos(x, 60.0, 8.0)
+  checkLootRegion(server, presetId, cow.position(), allowed)
   val table = cow.getLootTable().orElseThrow()
   check(ResourceKeyCompat.getKeyId(table) == "minecraft:entities/cow")
-  var items = 0
+  val items = mutableListOf<ItemStack>()
   // Use the ordinary death-loot overload and collect its consumer output without spawning a mob.
-  cow.dropFromLootTable(level, cow.damageSources().generic(), false, table) { items += it.count }
+  cow.dropFromLootTable(level, cow.damageSources().generic(), false, table) { items += it }
   return items
 }
 
@@ -127,19 +175,34 @@ private fun rollWorldLoot(server: MinecraftServer, presetId: String?): LootRolls
     dungeonItems += items.sumOf { it.count }
   }
   val beforeDeath = lootAppliedCount()
-  val deathItems = rollCowDeathLoot(server, presetId)
+  val deathItems = rollCowDeathLoot(server, presetId).sumOf { it.count }
   val beforeTrial = lootAppliedCount()
   var trialItems = 0
   val trial = server.reloadableRegistries().getLootTable(BuiltInLootTables.TRIAL_CHAMBERS_REWARD)
   // The reward table reaches nested raw tables through the unseeded Params consumer overload.
   trial.getRandomItems(params) { trialItems += it.count }
+  val trialApplied = lootAppliedCount() - beforeTrial
+  val fractional =
+    listOf(-0.25 to true, -7.5 to false).map { (x, allowed) ->
+      val before = lootAppliedCount()
+      val items = rollCowDeathLoot(server, presetId, x, allowed)
+      FractionalRoll(
+          x,
+          allowed,
+          items.sumOf { it.count },
+          items.filter { it.item === Items.BEEF }.sumOf { it.count },
+          lootAppliedCount() - before,
+        )
+        .also { log.info("preset={} fractional {}", presetId, it) }
+    }
   return LootRolls(
     dungeonItems,
     beforeDeath - beforeDungeon,
     deathItems,
     beforeTrial - beforeDeath,
     trialItems,
-    lootAppliedCount() - beforeTrial,
+    trialApplied,
+    fractional,
   )
 }
 
@@ -187,6 +250,27 @@ private fun rollLoot(
     game.close()
     PresetRegistry.forcePresetId = originalPresetId
   }
+}
+
+private fun assertFractionalLoot(vanilla: LootRolls, constrained: LootRolls) {
+  assertAll(
+    {
+      assertTrue(
+        vanilla.fractional.all { it.beef > 0 && it.applied == 0L },
+        "vanilla fractional loot",
+      )
+    },
+    {
+      val open = constrained.fractional.single { it.allowed }
+      assertTrue(open.beef > 0, "open region at ${open.x} must emit beef: $open")
+      assertEquals(0L, open.applied, "open region must not apply a loot constraint")
+    },
+    {
+      val blocked = constrained.fractional.single { !it.allowed }
+      assertEquals(0, blocked.items, "blocked region at ${blocked.x} must suppress loot: $blocked")
+      assertEquals(1L, blocked.applied, "blocked region must apply one loot constraint")
+    },
+  )
 }
 
 // Vanilla baseline vs. blockMods("minecraft") on Region.loot: proves per-region loot filtering
@@ -245,6 +329,7 @@ object LootConstraintBlockAllGameTest : FabricClientGameTest {
         { assertEquals(1L, constrained.trialApplied, "one application per nested reward") },
         { assertEquals(0L, vanilla.dungeonApplied + vanilla.deathApplied + vanilla.trialApplied) },
       )
+      assertFractionalLoot(vanilla, constrained)
       log.info("loot constraints: OK — vanilla loot was suppressed")
     } finally {
       PresetRegistry.forcePresetId = null
