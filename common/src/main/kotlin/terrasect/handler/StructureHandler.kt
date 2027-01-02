@@ -13,6 +13,7 @@ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState
 import net.minecraft.world.level.levelgen.structure.Structure
 import net.minecraft.world.level.levelgen.structure.StructureSet
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager
+import terrasect.cache.RegionsCache
 import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.StructureConstraints
 import terrasect.extender.ChunkAccessExtender
@@ -177,14 +178,23 @@ object StructureHandler {
     return filtered.ifEmpty { null }
   }
 
+  @JvmStatic
+  fun getRegionalFrequency(state: ChunkGeneratorStructureState, chunkX: Int, chunkZ: Int): Float? {
+    val ctx =
+      (state as ChunkGeneratorStructureStateExtender).`terrasect$getDimensionContext`()
+        ?: return null
+    return constraintsAt(ctx, chunkX, chunkZ, ctx.cache)?.frequency
+  }
+
   private fun constraintsAt(
     ctx: DimensionContext,
     chunkX: Int,
     chunkZ: Int,
+    cache: RegionsCache? = null,
   ): StructureConstraints? {
     val blockX = (chunkX shl 4) + 8
     val blockZ = (chunkZ shl 4) + 8
-    return ctx.traverser.traverse(blockX, blockZ).region.structures
+    return ctx.traverser.traverse(blockX, blockZ, cache).region.structures
   }
 
   @JvmStatic

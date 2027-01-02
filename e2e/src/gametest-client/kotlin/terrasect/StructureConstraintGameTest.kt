@@ -824,4 +824,12 @@ object StructureConstraintLocateRuinedPortalGameTest : FabricClientGameTest {
     )
   }
 }
+
+object StrongholdFrequencyAudit : FabricClientGameTest {
+  override fun runTest(context: ClientGameTestContext) {
+    if (!GameTestFilter.shouldRun(this::class) && !GameTestFilter.shouldRun(SmokeGameTest::class)) return
+    runStrongholdFrequencyAudit(context)
+  }
+}
+
 //?}
