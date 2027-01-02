@@ -342,7 +342,9 @@ class ArchipelagoStrategy(
           .filter { it.name != seaRegionName }
           .sortedByDescending { it.budget }
           .ifEmpty { listOf(Region.empty("${builder.name}_island")) }
-      val sea = builder.registry.buildTree(seaRegionName)
+      val sea =
+        children.firstOrNull { it.name == seaRegionName }
+          ?: builder.registry.buildTree(seaRegionName)
       return ArchipelagoStrategy(builder.id, islands.toTypedArray(), sea)
     }
   }

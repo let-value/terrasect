@@ -4,8 +4,41 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import terrasect.definition.NoiseConstraints
 import terrasect.definition.Region
+import terrasect.definition.RegionRegistry
+import terrasect.helpers.NoiseTransform
 
 class NoiseConstraintsBuilderTest {
+
+  @Test
+  fun `buildTree preserves explicit child blendWidth`() {
+    val registry = RegionRegistry()
+    registry.region("parent").noise {
+      blendWidth(48f)
+      densityFunction("continents") { it.add(1.0) }
+    }
+    registry.region("child").noise { blendWidth(16f) }.parent("parent")
+
+    val child = registry.buildTree("parent").children.single()
+    assertEquals(16f, child.noise!!.blendWidth)
+  }
+
+  @Test
+  fun `buildTree inherits omitted width and preserves explicit default`() {
+    val registry = RegionRegistry()
+    registry.region("parent").noise { blendWidth(48f) }
+    registry.region("inherited").noise { densityFunction("depth") { it.add(1.0) } }.parent("parent")
+    registry
+      .region("default")
+      .noise { blendWidth(NoiseConstraints.DEFAULT_BLEND_WIDTH) }
+      .parent("parent")
+
+    val children = registry.buildTree("parent").children.associateBy { it.name }
+    assertEquals(48f, children.getValue("inherited").noise!!.blendWidth)
+    assertEquals(
+      NoiseConstraints.DEFAULT_BLEND_WIDTH,
+      children.getValue("default").noise!!.blendWidth,
+    )
+  }
 
   @Test
   fun `hasAnyConstraints reflects density function and noise entries`() {
@@ -67,6 +100,82 @@ class NoiseConstraintsBuilderTest {
     assertFalse(first.noises.containsKey("temperature"))
     assertFalse(first.densityFunctions.containsKey("temperature"))
     assertTrue(second.densityFunctions.containsKey("temperature"))
+  }
+}
+
+class NoiseTransformResolutionTest {
+  private val exact = NoiseTransform.builder().add(1.0).build()
+  private val path = NoiseTransform.builder().add(2.0).build()
+  private val segment = NoiseTransform.builder().add(3.0).build()
+
+  @Test
+  fun `resolves all four identifier shapes`() {
+    val constraints =
+      NoiseConstraints(
+        emptyMap(),
+        mapOf(
+          "minecraft:overworld/continents" to exact,
+          "overworld/continents" to path,
+          "continents" to segment,
+        ),
+      )
+    assertSame(exact, constraints.resolveTransform("minecraft:overworld/continents"))
+    assertSame(path, constraints.resolveTransform("overworld/continents"))
+    assertSame(segment, constraints.resolveTransform("continents"))
+    assertSame(segment, constraints.resolveTransform("other:continents"))
+
+    val withoutExact =
+      NoiseConstraints(emptyMap(), mapOf("overworld/continents" to path, "continents" to segment))
+    assertSame(path, withoutExact.resolveTransform("minecraft:overworld/continents"))
+    val segmentOnly = NoiseConstraints(emptyMap(), mapOf("continents" to segment))
+    assertSame(segment, segmentOnly.resolveTransform("minecraft:overworld/continents"))
+  }
+
+  @Test
+  fun `alias specificity precedes map choice and density wins ties`() {
+    val constraints =
+      NoiseConstraints(
+        mapOf("minecraft:overworld/continents" to exact, "overworld/continents" to path),
+        mapOf("overworld/continents" to segment, "continents" to segment),
+      )
+    assertSame(exact, constraints.resolveTransform("minecraft:overworld/continents"))
+    val pathNoise =
+      NoiseConstraints(mapOf("overworld/continents" to path), mapOf("continents" to segment))
+    assertSame(path, pathNoise.resolveTransform("minecraft:overworld/continents"))
+    val tie = NoiseConstraints(mapOf("continents" to path), mapOf("continents" to segment))
+    assertSame(segment, tie.resolveTransform("continents"))
+  }
+
+  @Test
+  fun `namespaces and router field names remain independent`() {
+    val constraints =
+      NoiseConstraints(
+        emptyMap(),
+        mapOf(
+          "minecraft:continents" to exact,
+          "minecraft:overworld/erosion" to path,
+          "depth" to segment,
+        ),
+      )
+    assertNull(constraints.resolveTransform("other:continents"))
+    assertNull(constraints.resolveTransform("continents"))
+    assertNull(constraints.resolveTransform("erosion"))
+    assertNull(constraints.resolveTransform("finalDensity"))
+    assertSame(segment, constraints.resolveTransform("depth"))
+    assertSame(path, constraints.resolveTransform("minecraft:overworld/erosion"))
+  }
+
+  @Test
+  fun `binding skips missing keys and retains qualified identity`() {
+    val constraints =
+      NoiseConstraints(emptyMap(), mapOf("minecraft:overworld/continents" to exact), 17f)
+    val root = Region("root", 1000, emptySet(), noise = constraints)
+    val registry = CompiledNoiseRegistry.build(root)!!
+    assertNull(registry.bind("other:overworld/continents"))
+    assertNull(registry.bind("missing"))
+    val resolved = registry.bind("minecraft:overworld/continents")!!.get(root)!!
+    assertSame(exact, resolved.transform)
+    assertEquals(17f, resolved.blendWidth)
   }
 }
 

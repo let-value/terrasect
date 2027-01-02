@@ -195,7 +195,9 @@ class HexStrategy(
       val region =
         children.asSequence().filter { it.name != ringRegionName }.maxByOrNull { it.budget }
           ?: Region.empty("${builder.name}_center")
-      val ringRegion = ringRegionName?.let { builder.registry.buildTree(it) }
+      val ringRegion = ringRegionName?.let { name ->
+        children.firstOrNull { it.name == name } ?: builder.registry.buildTree(name)
+      }
       return HexStrategy(builder.id, tiling, region, ringRegion, rounding)
     }
   }

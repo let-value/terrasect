@@ -82,7 +82,7 @@ object NoiseHandler {
   ): DensityFunction {
     if (function is ChunkDensityFunction) return function
     val registry = chunk.dimensionContext?.noiseRegistry ?: return function
-    val binding = registry.bind(key, key.substringAfterLast('/')) ?: return function
+    val binding = registry.bind(key) ?: return function
     instr.count(TerrasectMetricEvent.NOISE_FUNCTION_WRAP, "noise_key") { key }
     return ChunkDensityFunction(function, binding, chunk, scale)
   }

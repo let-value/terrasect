@@ -129,6 +129,11 @@ class DimensionContext(
       return dimensionContext
     }
 
+    @JvmStatic
+    fun unregister(context: DimensionContext?) {
+      if (context != null) map.remove(context.dimensionId, context)
+    }
+
     fun get(dimensionId: String): DimensionContext? = map[dimensionId]
   }
 }
