@@ -21,6 +21,7 @@ import terrasect.extender.NoiseChunkExtender;
 import terrasect.generation.ChunkContext;
 import terrasect.generation.DimensionContext;
 import terrasect.handler.BiomeHandler;
+import terrasect.handler.ClimateHandler;
 
 @Mixin(value = MultiNoiseBiomeSource.class, priority = 0)
 public abstract class MultiNoiseBiomeSourceMixin implements MultiNoiseBiomeSourceExtender {
@@ -93,14 +94,15 @@ public abstract class MultiNoiseBiomeSourceMixin implements MultiNoiseBiomeSourc
     if (context == null) {
       return self.getNoiseBiome(targetPoint);
     }
+    var chunk = terrasect$getChunkContext(sampler);
+    ClimateHandler.clampUncached(context, chunk, quartX, quartZ, targetPoint);
     var base = self.getNoiseBiome(targetPoint);
     if (this.terrasect$positionalLookup) {
       ((ClimateParameterListExtender) (Object) this.terrasect$parameterList)
           .terrasect$clearQueryContext();
       return base;
     }
-    return BiomeHandler.selectBiome(
-        context, terrasect$getChunkContext(sampler), quartX, quartZ, targetPoint, base);
+    return BiomeHandler.selectBiome(context, chunk, quartX, quartZ, targetPoint, base);
   }
 
   @Unique
