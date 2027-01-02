@@ -5,10 +5,18 @@ import kotlin.math.abs
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.commands.CommandSource
+import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.phys.Vec3
 import org.apache.commons.lang3.function.FailableConsumer
+import org.junit.jupiter.api.Assertions.assertAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.function.Executable
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
@@ -21,6 +29,14 @@ private const val SEED = "origin-anchor"
 private const val OFF_PRESET = "origin_anchor_off"
 private const val ON_PRESET = "origin_anchor_on"
 private const val TARGET = "target"
+
+private data class CommandComparison(
+  val raw: Vec3,
+  val command: String,
+  val floor: String,
+  val truncated: String,
+  val fractional: String,
+)
 
 // The anchored region's reported center is exactly the origin in principle; allow a chunk of slack
 // so the assertion documents intent ("near zero") rather than pinning an exact value.
@@ -47,15 +63,16 @@ private fun preset(anchor: Boolean): RegionRegistry =
 @Suppress("UnstableApiUsage")
 object OriginAnchorGameTest : FabricClientGameTest {
   override fun runTest(context: ClientGameTestContext) {
-    if (!GameTestFilter.shouldRun(this::class)) {
-      if (GameTestFilter.shouldRun(SmokeGameTest::class)) runForcedAnchorAudit(context, SEED, TARGET, ::preset)
-      return
+    if (GameTestFilter.shouldRun(SmokeGameTest::class)) {
+      runForcedAnchorAudit(context, SEED, TARGET, ::preset)
     }
+    if (!GameTestFilter.shouldRun(this::class)) return
 
     PresetRegistry.presets[OFF_PRESET] = preset(anchor = false)
     PresetRegistry.presets[ON_PRESET] = preset(anchor = true)
     try {
-      val unanchored = locateTargetCenter(context, OFF_PRESET)
+      val comparisons = mutableListOf<CommandComparison>()
+      val unanchored = locateTargetCenter(context, OFF_PRESET, comparisons)
       val anchored = locateTargetCenter(context, ON_PRESET)
 
       log.info("unanchored .{} center = {}", TARGET, unanchored)
@@ -69,6 +86,23 @@ object OriginAnchorGameTest : FabricClientGameTest {
         abs(unanchored.first) >= CLEARLY_AWAY || abs(unanchored.second) >= CLEARLY_AWAY,
         "unanchored .$TARGET center should be clearly away from origin (else the anchor proved " +
           "nothing), was $unanchored",
+      )
+      assertEquals(6, comparisons.size, "both axes, all three commands")
+      assertAll(
+        comparisons.map { row ->
+          Executable {
+            assertNotEquals(
+              row.floor,
+              row.truncated,
+              "inconclusive controls: ${row.command} at ${row.raw}",
+            )
+            assertEquals(
+              row.floor,
+              row.fractional,
+              "${row.command} must use the containing block at ${row.raw}",
+            )
+          }
+        }
       )
     } finally {
       PresetRegistry.forcePresetId = null
@@ -84,6 +118,7 @@ object OriginAnchorGameTest : FabricClientGameTest {
   private fun locateTargetCenter(
     context: ClientGameTestContext,
     presetId: String,
+    comparisons: MutableList<CommandComparison>? = null,
   ): Pair<Int, Int> {
     PresetRegistry.forcePresetId = presetId
     val game =
@@ -100,17 +135,77 @@ object OriginAnchorGameTest : FabricClientGameTest {
 
       var center = 0 to 0
       game.server.runOnServer(
-        FailableConsumer<MinecraftServer, Exception> { _ ->
+        FailableConsumer<MinecraftServer, Exception> { server ->
           val ctx = DimensionContext.get("minecraft:overworld")
           assertNotNull(ctx, "[$presetId] DimensionContext must be active for the forced preset")
           val located = ctx!!.locator.query(".$TARGET")
           assertNotNull(located, "[$presetId] must locate .$TARGET")
           center = located!!.centerX to located.centerZ
+          if (comparisons != null) comparisons += compareCommands(server, ctx)
         }
       )
       return center
     } finally {
       game.close()
+    }
+  }
+
+  private fun compareCommands(
+    server: MinecraftServer,
+    ctx: DimensionContext,
+  ): List<CommandComparison> {
+    check(
+      ctx.seed == 5528638635671147062L && ctx.traverser.offsetX == 0 && ctx.traverser.offsetZ == 0
+    )
+    val messages = mutableListOf<String>()
+    val output =
+      object : CommandSource {
+        override fun sendSystemMessage(message: Component) {
+          messages += message.string
+        }
+
+        override fun acceptsSuccess() = true
+
+        override fun acceptsFailure() = true
+
+        override fun shouldInformAdmins() = false
+      }
+    val source = server.createCommandSourceStack().withSource(output)
+    val dispatcher = server.commands.dispatcher
+    fun execute(command: String, position: Vec3): String {
+      messages.clear()
+      check(dispatcher.execute(command, source.withPosition(position)) == 1)
+      return messages.single()
+    }
+    return listOf(Vec3(-489.25, 64.0, 0.0), Vec3(0.0, 64.0, -356.25)).flatMap { raw ->
+      val floor = BlockPos.containing(raw)
+      val truncated = Vec3(raw.x.toInt().toDouble(), raw.y, raw.z.toInt().toDouble())
+      val floorOwner = ctx.traverser.traverse(floor.x, floor.z, ctx.cache).region.name
+      val truncOwner =
+        ctx.traverser.traverse(truncated.x.toInt(), truncated.z.toInt(), ctx.cache).region.name
+      check(floorOwner == "filler" && truncOwner == TARGET) {
+        "inconclusive region controls at $raw"
+      }
+      val floorPosition = Vec3(floor.x.toDouble(), raw.y, floor.z.toDouble())
+      listOf("ts query", "ts locate .$TARGET", "ts print").map { command ->
+        CommandComparison(
+            raw,
+            command,
+            execute(command, floorPosition),
+            execute(command, truncated),
+            execute(command, raw),
+          )
+          .also {
+            log.info(
+              "command coordinate: {} at {} floor={} truncated={} fractional={}",
+              command,
+              raw,
+              it.floor,
+              it.truncated,
+              it.fractional,
+            )
+          }
+      }
     }
   }
 }
