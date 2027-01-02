@@ -212,33 +212,6 @@ class RingsInstance(val centerX: Int, val centerZ: Int, val width: Float, val ga
   }
 }
 
-// Wraps a child layer with the domain chain active at append time plus the owning region's layer
-// decorations, so external queries at raw world coordinates warp exactly like the strategy's
-// ownership decision did.
-class DecoratedSdf(
-  val layer: Sdf2,
-  val chain: List<DomainDecoration>,
-  val ops: List<LayerDecoration>,
-) : Sdf2 {
-  override fun invoke(x: Int, z: Int): Float {
-    var fx = x.toFloat()
-    var fz = z.toFloat()
-    for (domain in chain) {
-      val nx = domain.warpX(fx, fz)
-      val nz = domain.warpZ(fx, fz)
-      fx = nx
-      fz = nz
-    }
-    val wx = fx.roundToInt()
-    val wz = fz.roundToInt()
-    var distance = layer(wx, wz)
-    for (op in ops) {
-      distance = op.apply(distance, wx, wz)
-    }
-    return distance
-  }
-}
-
 fun warpPoint(chain: List<DomainDecoration>, x: Int, z: Int): Long {
   var fx = x.toFloat()
   var fz = z.toFloat()

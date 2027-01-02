@@ -93,19 +93,28 @@ class SurroundStrategyTest {
     val totalBudget = (centerBudget + surroundBudget).toDouble().coerceAtLeast(1.0)
 
     val centerSdf =
-      CenterCellSdf().apply {
-        parent = parentSdf
-        centerX = origin.centerX
-        centerZ = origin.centerZ
-        this.scale = this@SurroundStrategyTest.scale
+      SdfCompose().apply {
+        append(parentSdf)
+        append(
+          SurroundLayer().apply {
+            centerX = origin.centerX
+            centerZ = origin.centerZ
+            scale = this@SurroundStrategyTest.scale
+            isCenter = true
+          }
+        )
       }
 
     val surroundSdf =
-      SurroundCellSdf().apply {
-        parent = parentSdf
-        centerX = origin.centerX
-        centerZ = origin.centerZ
-        this.scale = this@SurroundStrategyTest.scale
+      SdfCompose().apply {
+        append(parentSdf)
+        append(
+          SurroundLayer().apply {
+            centerX = origin.centerX
+            centerZ = origin.centerZ
+            scale = this@SurroundStrategyTest.scale
+          }
+        )
       }
 
     val centerArea = estimateArea({ x, z -> max(parentSdf(x, z), centerSdf(x, z)) }, bounds)
@@ -144,12 +153,16 @@ class SurroundStrategyTest {
 
   private fun drawCellDistance(image: BufferedImage, parentSdf: Sdf2, maxDistance: Float) {
     val origin = SurroundStrategy.getOrigin(parentSdf)
-    val cellSdf = SurroundCellSdf()
-
-    cellSdf.centerX = origin.centerX
-    cellSdf.centerZ = origin.centerZ
-    cellSdf.scale = scale
-    cellSdf.parent = parentSdf
+    val cellSdf = SdfCompose().apply {
+      append(parentSdf)
+      append(
+        SurroundLayer().apply {
+          centerX = origin.centerX
+          centerZ = origin.centerZ
+          scale = this@SurroundStrategyTest.scale
+        }
+      )
+    }
 
     for (z in 0 until image.height) {
       for (x in 0 until image.width) {

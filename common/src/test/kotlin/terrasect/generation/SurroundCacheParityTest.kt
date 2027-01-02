@@ -59,13 +59,21 @@ class SurroundCacheParityTest {
   }
 
   @Test
-  fun `nested surround prefixes survive traversal and locator resets`() {
+  fun `nested surround composition survives traversal and locator resets`() {
     val registry = RegionRegistry()
     registry.region("root").strategy(Strategy.hex().tiling())
-    registry.region("tile").parent("root").radius(256)
-      .strategy(Strategy.surround("ring")).decoration(Decoration.shear(0.03f, -0.02f))
-    registry.region("center").parent("tile").radius(128)
-      .strategy(Strategy.surround("innerRing")).decoration(Decoration.gap(1f))
+    registry
+      .region("tile")
+      .parent("root")
+      .radius(256)
+      .strategy(Strategy.surround("ring"))
+      .decoration(Decoration.shear(0.03f, -0.02f))
+    registry
+      .region("center")
+      .parent("tile")
+      .radius(128)
+      .strategy(Strategy.surround("innerRing"))
+      .decoration(Decoration.gap(1f))
     registry.region("ring").radius(128)
     registry.region("inner").parent("center").radius(64)
     registry.region("innerRing").radius(64)
@@ -79,6 +87,15 @@ class SurroundCacheParityTest {
     val located = checkNotNull(locator.locate(first.address, cache))
     val probes = listOf(8 to 8, 40 to 8, 8 to 40)
     assertEquals(first.distances, probes.map { (x, z) -> located.sdf(x, z) })
+
+    val locating = locator.iterate(Address.deserialize(first.address), cache)
+    checkNotNull(locating.next())
+    val parent = locating.result()
+    assertEquals("tile", parent.region.name)
+    val parentDistances = probes.map { (x, z) -> parent.sdf(x, z) }
+    checkNotNull(locating.next())
+    assertNotEquals(parentDistances, probes.map { (x, z) -> locating.sdf(x, z) })
+    assertEquals(parentDistances, probes.map { (x, z) -> parent.sdf(x, z) })
 
     repeat(4) {
       for ((x, name) in listOf(64 to "innerRing", 144 to "ring", 552 to "inner")) {

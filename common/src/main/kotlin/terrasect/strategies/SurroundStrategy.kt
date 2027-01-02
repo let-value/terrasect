@@ -12,10 +12,10 @@ import terrasect.generation.TraversalStep
 import terrasect.sdf.*
 
 data class SurroundOriginResult(
-  var centerX: Int = 0,
-  var centerZ: Int = 0,
-  var isCenter: Boolean = false,
-  var isSelf: Boolean = false,
+  val centerX: Int,
+  val centerZ: Int,
+  val isCenter: Boolean = false,
+  val isSelf: Boolean = false,
 )
 
 class SurroundStrategy(
@@ -27,12 +27,11 @@ class SurroundStrategy(
 ) : Strategy {
   override val targets = listOf(center, surround)
 
-  val centerSdfRef: ThreadLocal<CenterCellSdf> = ThreadLocal.withInitial { CenterCellSdf() }
-  val surroundSdfRef: ThreadLocal<SurroundCellSdf> = ThreadLocal.withInitial { SurroundCellSdf() }
+  private val layerRef: ThreadLocal<SurroundLayer> = ThreadLocal.withInitial { SurroundLayer() }
 
   fun getCachedOrigin(
     id: ByteBuffer,
-    parentSdf: SdfCompose,
+    parentSdf: Sdf2,
     cache: RegionsCache?,
     originX: Int = 0,
     originZ: Int = 0,
@@ -47,12 +46,11 @@ class SurroundStrategy(
 
   override fun traverse(step: TraversalStep): TraversalStep {
     val origin = getCachedOrigin(step.id, step.sdf, step.cache, step.centerX, step.centerZ)
-    val parent = step.sdf.borrowPrefix()
     val isCenter =
       surroundDistance(
         step.qx,
         step.qz,
-        parent,
+        step.sdf,
         origin.centerX,
         origin.centerZ,
         scale,
@@ -61,23 +59,7 @@ class SurroundStrategy(
 
     writeId(step.id, origin, isCenter)
 
-    if (isCenter) {
-      val sdf = centerSdfRef.get()
-      sdf.parent = parent
-      sdf.centerX = origin.centerX
-      sdf.centerZ = origin.centerZ
-      sdf.scale = scale
-      sdf.smoothing = smoothing
-      step.append(sdf)
-    } else {
-      val sdf = surroundSdfRef.get()
-      sdf.parent = parent
-      sdf.centerX = origin.centerX
-      sdf.centerZ = origin.centerZ
-      sdf.scale = scale
-      sdf.smoothing = smoothing
-      step.append(sdf)
-    }
+    step.append(configure(layerRef.get(), origin, isCenter))
 
     val distance = step.sdf(step.x, step.z)
     step.distance = max(step.distance, distance)
@@ -94,31 +76,26 @@ class SurroundStrategy(
     if (origin.isSelf) {
       return step
     }
-    val parent = step.sdf.bake()
-
-    if (origin.isCenter) {
-      val sdf = CenterCellSdf()
-      sdf.parent = parent
-      sdf.centerX = origin.centerX
-      sdf.centerZ = origin.centerZ
-      sdf.scale = scale
-      sdf.smoothing = smoothing
-      step.append(sdf)
-    } else {
-      val sdf = SurroundCellSdf()
-      sdf.parent = parent
-      sdf.centerX = origin.centerX
-      sdf.centerZ = origin.centerZ
-      sdf.scale = scale
-      sdf.smoothing = smoothing
-      step.append(sdf)
-    }
+    step.append(configure(SurroundLayer(), origin, origin.isCenter))
 
     step.centerX = origin.centerX
     step.centerZ = origin.centerZ
     step.region = if (origin.isCenter) center else surround
 
     return step
+  }
+
+  private fun configure(
+    layer: SurroundLayer,
+    origin: SurroundOriginResult,
+    isCenter: Boolean,
+  ): SurroundLayer {
+    layer.centerX = origin.centerX
+    layer.centerZ = origin.centerZ
+    layer.scale = scale
+    layer.smoothing = smoothing
+    layer.isCenter = isCenter
+    return layer
   }
 
   override fun resolve(step: LocateStep, child: Region): LocateStep? {
@@ -179,10 +156,7 @@ class SurroundStrategy(
       val centerX = (bounds.minX + bounds.maxX) / 2
       val centerZ = (bounds.minZ + bounds.maxZ) / 2
 
-      val origin = SurroundOriginResult()
-      origin.centerX = centerX
-      origin.centerZ = centerZ
-      return origin
+      return SurroundOriginResult(centerX, centerZ)
     }
 
     fun builder(surroundRegionName: String) = Builder(surroundRegionName)

@@ -138,7 +138,7 @@ class ArchipelagoStrategyTest {
           continue
         }
 
-        val sdf = step.sdf.bake()
+        val sdf = step.sdf
         val bounds = estimateBounds(sdf, step.centerX, step.centerZ)
         val area = estimateArea(sdf, bounds).toDouble()
         val budget = step.region.budget.toDouble()

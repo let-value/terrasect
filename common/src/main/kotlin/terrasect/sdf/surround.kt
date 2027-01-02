@@ -3,7 +3,7 @@ package terrasect.sdf
 import kotlin.math.max
 import kotlin.math.sqrt
 
-fun surroundDistance(
+inline fun surroundDistance(
   x: Int,
   z: Int,
   parentSdf: Sdf2,
@@ -20,29 +20,19 @@ fun surroundDistance(
   return dist - smoothing
 }
 
-class CenterCellSdf : Sdf2 {
-  var parent: Sdf2 = EmptySdf
-  var centerX: Int = 0
-  var centerZ: Int = 0
-  var scale: Float = 0f
-  var smoothing: Float = 0f
+internal class SurroundLayer : CompositionLayer {
+  var centerX = 0
+  var centerZ = 0
+  var scale = 0f
+  var smoothing = 0f
+  var isCenter = false
 
-  override fun invoke(x: Int, z: Int): Float {
-    return surroundDistance(x, z, parent, centerX, centerZ, scale, smoothing)
-  }
-}
-
-class SurroundCellSdf : Sdf2 {
-  var parent: Sdf2 = EmptySdf
-  var centerX: Int = 0
-  var centerZ: Int = 0
-  var scale: Float = 0f
-  var smoothing: Float = 0f
-
-  override fun invoke(x: Int, z: Int): Float {
-    val outer = surroundDistance(x, z, parent, centerX, centerZ, 1f, 0f)
-    val inner = surroundDistance(x, z, parent, centerX, centerZ, scale, smoothing)
-    return max(outer, -inner)
+  override fun sample(composition: SdfCompose, end: Int, x: Int, z: Int): Float {
+    fun at(scale: Float, smoothing: Float) =
+      surroundDistance(
+        x, z, { a, b -> composition.evaluate(end, a, b) }, centerX, centerZ, scale, smoothing,
+      )
+    return if (isCenter) at(scale, smoothing) else max(at(1f, 0f), -at(scale, smoothing))
   }
 }
 

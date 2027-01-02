@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import terrasect.cache.RegionsCache
 import terrasect.definition.Region
 import terrasect.definition.Strategy
+import terrasect.sdf.CompositionLayer
 import terrasect.sdf.Sdf2
 import terrasect.sdf.SdfCompose
 import terrasect.sdf.translate
@@ -309,11 +310,11 @@ class LocateStep(val locator: Locator) {
   }
 
   fun append(sdf: Sdf2) {
-    if (domainChain.isEmpty() && layerOps.isEmpty()) {
-      this.sdf.append(sdf)
-    } else {
-      this.sdf.append(terrasect.sdf.DecoratedSdf(sdf, domainChain, layerOps))
-    }
+    this.sdf.append(sdf, domainChain, layerOps)
+  }
+
+  internal fun append(layer: CompositionLayer) {
+    sdf.append(layer, domainChain, layerOps)
   }
 
   fun enter(region: Region) {
@@ -357,15 +358,15 @@ class LocateStep(val locator: Locator) {
   }
 
   fun result(region: Region = this.region, chain: List<Qualifier> = emptyList()): LocatorResult {
-    val baked = sdf.bake()
-    val distance = baked(centerX, centerZ)
+    val composed = sdf.snapshot()
+    val distance = composed(centerX, centerZ)
     val offsetX = locator.offsetX
     val offsetZ = locator.offsetZ
     return LocatorResult(
       region = region,
       centerX = centerX - offsetX,
       centerZ = centerZ - offsetZ,
-      sdf = if (offsetX == 0 && offsetZ == 0) baked else translate(baked, -offsetX, -offsetZ),
+      sdf = if (offsetX == 0 && offsetZ == 0) composed else translate(composed, -offsetX, -offsetZ),
       distance = distance,
       ambiguous = ambiguous,
       chain = chain,
