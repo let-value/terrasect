@@ -31,9 +31,10 @@ class ChunkDensityFunctionBoundsTest {
       }
     val binding =
       NoiseBinding(
+        "test",
         IdentityHashMap<Region, ResolvedNoise>().apply {
           put(region, ResolvedNoise(NoiseTransform.builder().add(-2.0).build(), 0f))
-        }
+        },
       )
     val transformed = ChunkDensityFunction(DensityFunctions.constant(1.0), binding, chunk, 1)
     val graph = DensityFunctions.min(DensityFunctions.constant(0.0), transformed)
@@ -75,9 +76,10 @@ class ChunkDensityFunctionBoundsTest {
       }
     val binding =
       NoiseBinding(
+        "test",
         IdentityHashMap<Region, ResolvedNoise>().apply {
           put(region, ResolvedNoise(NoiseTransform.builder().add(2.0).build(), 0f))
-        }
+        },
       )
     val transformed = ChunkDensityFunction(DensityFunctions.constant(-1.0), binding, chunk, 1)
     val graph = DensityFunctions.max(DensityFunctions.constant(0.0), transformed)
@@ -120,10 +122,11 @@ class ChunkDensityFunctionBoundsTest {
       }
     val binding =
       NoiseBinding(
+        "test",
         IdentityHashMap<Region, ResolvedNoise>().apply {
           put(first, ResolvedNoise(NoiseTransform.builder().add(4.0).build(), 1f))
           put(second, ResolvedNoise(NoiseTransform.builder().multiply(-3.0).build(), 1f))
-        }
+        },
       )
     val density = ChunkDensityFunction(DensityFunctions.constant(1.0), binding, chunk, 1)
     val point = MutablePointContext()
@@ -189,9 +192,10 @@ class ChunkDensityFunctionBoundsTest {
     val region = Region.empty("finite")
     val binding =
       NoiseBinding(
+        "test",
         IdentityHashMap<Region, ResolvedNoise>().apply {
           put(region, ResolvedNoise(NoiseTransform.builder().add(Double.MAX_VALUE).build(), 1f))
-        }
+        },
       )
     val density = ChunkDensityFunction(DensityFunctions.constant(0.0), binding, ChunkContext(), 1)
     assertEquals(Double.MAX_VALUE, density.maxValue())
@@ -202,9 +206,10 @@ class ChunkDensityFunctionBoundsTest {
     val region = Region.empty("overflow")
     val binding =
       NoiseBinding(
+        "test",
         IdentityHashMap<Region, ResolvedNoise>().apply {
           put(region, ResolvedNoise(NoiseTransform.builder().multiply(-1.0).build(), 1f))
-        }
+        },
       )
     val bounds = binding.bounds(Bounds(Double.MAX_VALUE, Double.MAX_VALUE))
     assertEquals(Double.NEGATIVE_INFINITY, bounds.min)

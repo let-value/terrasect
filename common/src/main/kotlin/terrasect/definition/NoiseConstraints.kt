@@ -2,6 +2,11 @@ package terrasect.definition
 
 import terrasect.helpers.NoiseTransform
 
+internal fun noiseSelectorCandidates(key: String): Sequence<String> {
+  val path = key.substringAfter(':')
+  return sequenceOf(key, path, path.substringAfterLast('/')).distinct()
+}
+
 class NoiseConstraints(
   val noises: Map<String, NoiseTransform>,
   val densityFunctions: Map<String, NoiseTransform>,
@@ -15,12 +20,8 @@ class NoiseConstraints(
 
   fun hasAnyConstraints(): Boolean = noises.isNotEmpty() || densityFunctions.isNotEmpty()
 
-  fun resolveTransform(key: String): NoiseTransform? {
-    val path = key.substringAfter(':')
-    return sequenceOf(key, path, path.substringAfterLast('/')).distinct().firstNotNullOfOrNull {
-      densityFunctions[it] ?: noises[it]
-    }
-  }
+  fun resolveTransform(key: String): NoiseTransform? =
+    noiseSelectorCandidates(key).firstNotNullOfOrNull { densityFunctions[it] ?: noises[it] }
 
   class Builder {
     private val noises = mutableMapOf<String, NoiseTransform>()
