@@ -59,12 +59,15 @@ fun buildForcedPlan(
   seed: Long,
   sdf: Sdf2,
   budgets: LongArray,
-  originX: Int,
-  originZ: Int,
+  origin: Pair<Int, Int>,
+  offset: Pair<Int, Int> = 0 to 0,
 ): ForcedPlan {
-  val bounds = estimateBounds(sdf, originX, originZ)
+  val bounds = estimateBounds(sdf, origin.first, origin.second)
   val sites: List<Site> = getSites(seed, sdf, bounds, budgets)
+  // Translate generator-space samples before building the world-space indexes.
   return ForcedPlan(
-    sites.mapIndexed { index, site -> ForcedSite(index, site.x, site.z, site.radius) }
+    sites.mapIndexed { index, site ->
+      ForcedSite(index, site.x - offset.first, site.z - offset.second, site.radius)
+    }
   )
 }

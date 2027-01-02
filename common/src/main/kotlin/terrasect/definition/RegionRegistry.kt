@@ -30,12 +30,16 @@ class RegionRegistry {
       val children = draft.children.map { childName -> buildTree(childName, builder) }.toSet()
 
       val definition = builder.build(children)
+      val strategy = definition.strategy.build(builder, children)
+      val activeChildren =
+        if (children.isEmpty()) children
+        else (children.filter { it in strategy.targets } + strategy.targets).toSet()
 
       return Region(
         name = definition.name,
         budget = definition.budget,
-        children = children,
-        strategy = definition.strategy.build(builder, children),
+        children = activeChildren,
+        strategy = strategy,
         decorations = definition.decorations,
         originAnchor = definition.originAnchor,
         climate = definition.climate,

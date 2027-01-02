@@ -7,7 +7,6 @@
     "climate.ClimateParameterListMixin",
     "climate.ClimateTargetPointMixin",
     "climate.MultiNoiseBiomeSourceMixin",
-    "loot.LootTableMixin",
     "climate.NoiseChunkClimateSamplerMixin",
     "command.CommandsMixin",
     "noise.DensityFunctionHolderMixin",

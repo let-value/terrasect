@@ -150,12 +150,9 @@ class SubdivisionStrategy(
     sdf.hi = split.edges[index + 1]
     step.append(sdf)
 
-    val bounds = estimateBounds(step.sdf, step.centerX, step.centerZ)
     if (split.axis == 0) {
       step.centerX = ((sdf.lo + sdf.hi) / 2f).toInt()
-      step.centerZ = (bounds.minZ + bounds.maxZ) / 2
     } else {
-      step.centerX = (bounds.minX + bounds.maxX) / 2
       step.centerZ = ((sdf.lo + sdf.hi) / 2f).toInt()
     }
 
