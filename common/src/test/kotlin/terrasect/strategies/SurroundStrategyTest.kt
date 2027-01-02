@@ -153,16 +153,17 @@ class SurroundStrategyTest {
 
   private fun drawCellDistance(image: BufferedImage, parentSdf: Sdf2, maxDistance: Float) {
     val origin = SurroundStrategy.getOrigin(parentSdf)
-    val cellSdf = SdfCompose().apply {
-      append(parentSdf)
-      append(
-        SurroundLayer().apply {
-          centerX = origin.centerX
-          centerZ = origin.centerZ
-          scale = this@SurroundStrategyTest.scale
-        }
-      )
-    }
+    val cellSdf =
+      SdfCompose().apply {
+        append(parentSdf)
+        append(
+          SurroundLayer().apply {
+            centerX = origin.centerX
+            centerZ = origin.centerZ
+            scale = this@SurroundStrategyTest.scale
+          }
+        )
+      }
 
     for (z in 0 until image.height) {
       for (x in 0 until image.width) {

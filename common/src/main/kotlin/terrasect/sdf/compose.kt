@@ -66,6 +66,7 @@ class SdfCompose : Sdf2 {
 
   private class Fixed : CompositionLayer {
     var sdf: Sdf2 = EmptySdf
+
     override fun sample(composition: SdfCompose, end: Int, x: Int, z: Int): Float = sdf(x, z)
   }
 

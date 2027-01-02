@@ -30,7 +30,13 @@ internal class SurroundLayer : CompositionLayer {
   override fun sample(composition: SdfCompose, end: Int, x: Int, z: Int): Float {
     fun at(scale: Float, smoothing: Float) =
       surroundDistance(
-        x, z, { a, b -> composition.evaluate(end, a, b) }, centerX, centerZ, scale, smoothing,
+        x,
+        z,
+        { a, b -> composition.evaluate(end, a, b) },
+        centerX,
+        centerZ,
+        scale,
+        smoothing,
       )
     return if (isCenter) at(scale, smoothing) else max(at(1f, 0f), -at(scale, smoothing))
   }
