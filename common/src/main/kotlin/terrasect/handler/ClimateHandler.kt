@@ -1,9 +1,11 @@
 package terrasect.handler
 
 import net.minecraft.world.level.biome.Climate
+import terrasect.definition.ClimateConstraints
 import terrasect.extender.ClimateTargetPointExtender
 import terrasect.extender.NoiseChunkExtender
 import terrasect.generation.ChunkContext
+import terrasect.generation.DimensionContext
 import terrasect.instrumentation.TerrasectInstr
 import terrasect.instrumentation.TerrasectMetricEvent
 
@@ -31,7 +33,23 @@ object ClimateHandler {
       return
     }
 
-    val constraints = region.climate
+    applyClamp(climate, region.climate)
+  }
+
+  @JvmStatic
+  fun clampUncached(
+    context: DimensionContext?,
+    chunk: ChunkContext?,
+    quartX: Int,
+    quartZ: Int,
+    climate: Climate.TargetPoint,
+  ) {
+    if (context == null || chunk?.dimensionContext != null) return
+    val region = context.traverser.traverse(quartX shl 2, quartZ shl 2, context.cache).region
+    applyClamp(climate, region.climate)
+  }
+
+  private fun applyClamp(climate: Climate.TargetPoint, constraints: ClimateConstraints?) {
     @Suppress("CAST_NEVER_SUCCEEDS") val extender = climate as ClimateTargetPointExtender
     if (constraints != null) {
       constraints.temperature?.let { range ->

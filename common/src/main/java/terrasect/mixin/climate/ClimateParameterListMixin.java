@@ -7,10 +7,13 @@ import net.minecraft.world.level.biome.Climate;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import terrasect.extender.ClimateParameterListExtender;
 import terrasect.generation.ChunkContext;
 import terrasect.generation.DimensionContext;
 import terrasect.handler.BiomeHandler;
+import terrasect.handler.ClimateHandler;
 
 @Mixin(value = Climate.ParameterList.class, priority = 1100)
 public class ClimateParameterListMixin implements ClimateParameterListExtender {
@@ -50,6 +53,21 @@ public class ClimateParameterListMixin implements ClimateParameterListExtender {
   public void terrasect$clearQueryContext() {
     terrasect$dimensionContext.remove();
     terrasect$chunkContext.remove();
+  }
+
+  @Inject(method = "findValuePositional", at = @At("HEAD"), require = 0, remap = false)
+  private void terrasect$clampPositionalClimate(
+      Climate.TargetPoint targetPoint,
+      int quartX,
+      int quartY,
+      int quartZ,
+      CallbackInfoReturnable<Object> cir) {
+    ClimateHandler.clampUncached(
+        terrasect$dimensionContext.get(),
+        terrasect$chunkContext.get(),
+        quartX,
+        quartZ,
+        targetPoint);
   }
 
   @ModifyReturnValue(method = "findValuePositional", at = @At("RETURN"), require = 0, remap = false)

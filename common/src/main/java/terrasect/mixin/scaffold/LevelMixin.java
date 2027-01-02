@@ -92,6 +92,13 @@ public class LevelMixin {
   *///?}
   // spotless:on
 
+  @Inject(method = "close()V", at = @At("RETURN"), require = 1, allow = 1)
+  private void terrasect$unregisterContext(CallbackInfo ci) {
+    var level = (ServerLevel) (Object) this;
+    var state = (ChunkGeneratorStructureStateExtender) level.getChunkSource().getGeneratorState();
+    DimensionContext.unregister(state.terrasect$getDimensionContext());
+  }
+
   private void terrasect$registerContext(
       MinecraftServer server, ServerLevelData levelData, ResourceKey<Level> dimension, long seed) {
     var level = (ServerLevel) (Object) this;

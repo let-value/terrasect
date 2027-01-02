@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptio
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Holder
 import net.minecraft.core.HolderSet
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
@@ -18,16 +19,22 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.biome.Biome
+import net.minecraft.world.level.biome.Climate
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.AABB
 import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
+import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.extender.ChunkGeneratorStructureStateExtender
 import terrasect.generation.DimensionContext
 
 private val log = LoggerFactory.getLogger("OtherDimensionGameTest")
@@ -480,29 +487,93 @@ object NetherStructureConstraintGameTest : FabricClientGameTest {
 object DimensionContextIsolationGameTest : FabricClientGameTest {
   private const val OVERWORLD_PRESET = "isolation_overworld_only"
   private const val NETHER_PRESET = "isolation_nether_only"
+  private val climateTarget = Climate.TargetPoint(10000L, -8000L, 3000L, 0L, 0L, 0L)
 
-  override fun runTest(context: ClientGameTestContext) {
-    if (!GameTestFilter.shouldRun(this::class)) return
+  private data class BiomeSample(val stored: String, val uncached: String, val rawClimate: String)
 
+  private data class BiomeProbe(val seed: Long, val expected: String, val samples: List<BiomeSample>)
+
+  private fun sampleBiomes(server: MinecraftServer): BiomeProbe {
+    val level = server.overworld()
+    val source = level.chunkSource.generator.biomeSource as MultiNoiseBiomeSource
+    fun id(holder: Holder<Biome>): String = ResourceKeyCompat.getKeyId(holder.unwrapKey().orElseThrow())
+    val chunk = level.getChunk(0, 0)
+    val sampler = level.chunkSource.randomState().sampler()
+    val samples = (0..3).flatMap { x ->
+      (0..3).map { z ->
+        BiomeSample(
+          id(chunk.getNoiseBiome(x, 16, z)),
+          id(level.getUncachedNoiseBiome(x, 16, z)),
+          sampler.sample(x, 16, z).toString(),
+        )
+      }
+    }
+    return BiomeProbe(level.seed, id(source.getNoiseBiome(climateTarget)), samples)
+  }
+
+  private fun assertClimateParity(baseline: BiomeProbe, constrained: BiomeProbe) {
+    assertEquals(baseline.seed, constrained.seed)
+    assertEquals(baseline.expected, constrained.expected)
+    assertEquals(baseline.samples.map { it.rawClimate }, constrained.samples.map { it.rawClimate })
+    val witnesses = baseline.samples.indices.filter { index ->
+      val row = baseline.samples[index]
+      row.stored == row.uncached && row.stored != baseline.expected
+    }
+    log.info(
+      "climate parity expected={} witnesses={} baseline={} constrained={}",
+      baseline.expected, witnesses, baseline.samples, constrained.samples,
+    )
+    check(witnesses.isNotEmpty()) { "inconclusive: no vanilla biome differs from the clamped target" }
+    check(witnesses.all { constrained.samples[it].stored == constrained.expected }) {
+      "inconclusive: stored biome did not match the clamped target"
+    }
+    assertTrue(
+      witnesses.all { constrained.samples[it].uncached == constrained.expected },
+      "uncached biome selection differs from the stored climate-constrained biome",
+    )
+  }
+
+  private fun registerPresets() {
     PresetRegistry.presets[OVERWORLD_PRESET] =
       RegionRegistry().apply {
         setRoot(OVERWORLD_DIM, "overworld_root")
-        region("overworld_root").mobs { blockNames("minecraft:creeper") }
+        region("overworld_root")
+          .mobs { blockNames("minecraft:creeper") }
+          .climate {
+            temperature(climateTarget.temperature())
+            humidity(climateTarget.humidity())
+            continentalness(climateTarget.continentalness())
+            erosion(climateTarget.erosion())
+            depth(climateTarget.depth())
+            weirdness(climateTarget.weirdness())
+          }
       }
     PresetRegistry.presets[NETHER_PRESET] =
       RegionRegistry().apply {
         setRoot(NETHER_DIM, "nether_root")
         region("nether_root").mobs { blockNames("minecraft:ghast") }
       }
+  }
+
+  override fun runTest(context: ClientGameTestContext) {
+    if (!GameTestFilter.shouldRun(this::class)) return
+    registerPresets()
 
     try {
       PresetRegistry.forcePresetId = OVERWORLD_PRESET
       val first = createWorld(context)
+      val constrained: BiomeProbe
       try {
-        assertNotNull(
-          DimensionContext.get(OVERWORLD_DIM),
-          "[isolation] world 1 roots the overworld — its context must be registered",
-        )
+        constrained = onServer(first) { server ->
+          val state =
+            server.overworld().chunkSource.generatorState as ChunkGeneratorStructureStateExtender
+          val owned = state.`terrasect$getDimensionContext`()
+          assertNotNull(owned, "[isolation] world 1 must own an overworld context")
+          assertSame(owned, DimensionContext.get(OVERWORLD_DIM), "world 1 context identity")
+          check(owned?.noiseRegistry == null && owned?.biomeLookup == null)
+          checkNotNull(owned?.root?.climate)
+          sampleBiomes(server)
+        }
         assertNull(
           DimensionContext.get(NETHER_DIM),
           "[isolation] world 1 has no nether root — no nether context may be registered " +
@@ -512,8 +583,15 @@ object DimensionContextIsolationGameTest : FabricClientGameTest {
         first.close()
       }
 
+      assertNull(
+        DimensionContext.get(OVERWORLD_DIM),
+        "[isolation] world 1 closed but retained its overworld context " +
+          "(registered: ${dimensionContextIds()})",
+      )
+
       PresetRegistry.forcePresetId = NETHER_PRESET
       val second = createWorld(context)
+      val baseline: BiomeProbe
       try {
         assertNotNull(
           DimensionContext.get(NETHER_DIM),
@@ -525,9 +603,11 @@ object DimensionContextIsolationGameTest : FabricClientGameTest {
             "registered — a stale context from world 1 leaked across worlds (registered: " +
             "${dimensionContextIds()})",
         )
+        baseline = onServer(second, ::sampleBiomes)
       } finally {
         second.close()
       }
+      assertClimateParity(baseline, constrained)
     } finally {
       PresetRegistry.forcePresetId = null
       PresetRegistry.presets.remove(OVERWORLD_PRESET)
