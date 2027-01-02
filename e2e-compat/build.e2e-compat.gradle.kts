@@ -153,6 +153,13 @@ tasks {
     }
 
   named<JavaExec>("runClientGameTest") {
+    val dhConfig = layout.buildDirectory.file("run/clientGameTest/config/DistantHorizons.toml")
+    doFirst {
+      dhConfig.get().asFile.apply {
+        parentFile.mkdirs()
+        writeText("[client.advanced.autoUpdater]\nenableAutoUpdater=false\n")
+      }
+    }
     systemProperty("terrasect.e2eDir", e2eCompatDir.absolutePath)
     if (project.hasProperty("updateSnapshots")) {
       systemProperty("updateSnapshots", "true")

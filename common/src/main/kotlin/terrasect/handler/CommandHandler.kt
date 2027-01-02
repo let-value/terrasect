@@ -7,6 +7,7 @@ import com.mojang.brigadier.context.CommandContext
 import kotlin.math.max
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import terrasect.compat.ResourceKeyCompat
 import terrasect.config.TerrasectTomlWriter
@@ -77,15 +78,15 @@ object CommandHandler {
     val selector = StringArgumentType.getString(ctx, "selector")
     val context = dimensionContext(source) ?: return 0
 
-    val position = source.position
-    val result = context.query(selector, position.x.toInt(), position.z.toInt())
+    val position = BlockPos.containing(source.position)
+    val result = context.query(selector, position.x, position.z)
     if (result == null) {
       source.sendFailure(Component.literal("No region matched '$selector'"))
       return 0
     }
 
     val ambiguity = if (result.ambiguous) " (ambiguous)" else ""
-    val distance = result.sdf(position.x.toInt(), position.z.toInt())
+    val distance = result.sdf(position.x, position.z)
     source.sendSuccess(
       {
         Component.literal(
@@ -102,8 +103,8 @@ object CommandHandler {
     val source = ctx.source
     val context = dimensionContext(source) ?: return 0
 
-    val position = source.position
-    val step = context.traverser.traverse(position.x.toInt(), position.z.toInt(), context.cache)
+    val position = BlockPos.containing(source.position)
+    val step = context.traverser.traverse(position.x, position.z, context.cache)
     val contextId = step.id
 
     val effective = selector ?: ".${step.region.name}"
@@ -141,8 +142,8 @@ object CommandHandler {
     val source = ctx.source
     val context = dimensionContext(source) ?: return 0
 
-    val position = source.position
-    val step = context.traverser.traverse(position.x.toInt(), position.z.toInt(), context.cache)
+    val position = BlockPos.containing(source.position)
+    val step = context.traverser.traverse(position.x, position.z, context.cache)
     val effective = selector ?: ".${step.region.name}"
     val result = context.locator.query(effective, step.id, context.cache)
     if (result == null) {
@@ -154,7 +155,7 @@ object CommandHandler {
     val bounds = estimateBounds(result.sdf, result.centerX, result.centerZ)
     val areaStep = max(1, max(bounds.width, bounds.height) / 128)
     val area = estimateArea(result.sdf, bounds, areaStep)
-    val distance = result.sdf(position.x.toInt(), position.z.toInt())
+    val distance = result.sdf(position.x, position.z)
 
     val ambiguity = if (result.ambiguous) " (ambiguous)" else ""
     val lines = mutableListOf<String>()
