@@ -5,7 +5,7 @@ import terrasect.cache.RegionsCache
 import terrasect.definition.Region
 import terrasect.instrumentation.TerrasectInstr
 import terrasect.instrumentation.TerrasectMetricEvent
-import terrasect.sdf.DecoratedSdf
+import terrasect.sdf.CompositionLayer
 import terrasect.sdf.DomainDecoration
 import terrasect.sdf.LayerDecoration
 import terrasect.sdf.Sdf2
@@ -91,11 +91,11 @@ class TraversalStep(val traverser: Traverser) {
   }
 
   fun append(sdf: Sdf2) {
-    if (domainChain.isEmpty() && layerOps.isEmpty()) {
-      this.sdf.append(sdf)
-    } else {
-      this.sdf.append(DecoratedSdf(sdf, domainChain, layerOps))
-    }
+    this.sdf.append(sdf, domainChain, layerOps)
+  }
+
+  internal fun append(layer: CompositionLayer) {
+    sdf.append(layer, domainChain, layerOps)
   }
 
   fun enter(region: Region) {
