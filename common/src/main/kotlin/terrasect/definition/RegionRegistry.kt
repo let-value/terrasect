@@ -11,12 +11,13 @@ class RegionRegistry {
 
   fun getRoot(dimensionId: String): String? = dimensionRoots[dimensionId]
 
-  private val visiting = mutableSetOf<String>()
+  private val visiting = ThreadLocal<MutableSet<String>>()
 
   fun buildTree(name: String, parent: RegionBuilder? = null): Region {
     val draft = drafts[name] ?: return Region.empty(name)
 
-    if (!visiting.add(name)) {
+    val active = visiting.get() ?: mutableSetOf<String>().also { visiting.set(it) }
+    if (!active.add(name)) {
       return Region.empty(name)
     }
 
@@ -51,7 +52,8 @@ class RegionRegistry {
         loot = definition.loot,
       )
     } finally {
-      visiting.remove(name)
+      active.remove(name)
+      if (active.isEmpty()) visiting.remove()
     }
   }
 
