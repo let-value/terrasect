@@ -148,8 +148,7 @@ class GeometryParityAuditTest {
     val bytes = Address.deserialize(address)
     val planSeed = hasher.hashLong(hasher.hashBytes(bytes, 0, bytes.limit()) xor seed)
     val distances = probes.map { sdf(it.first, it.second) }
-    val site =
-      buildForcedPlan(planSeed, sdf, longArrayOf(900), center.first, center.second).sites.single()
+    val site = buildForcedPlan(planSeed, sdf, longArrayOf(900), center).sites.single()
     return Geometry(address, region.name, center, distances, site.blockX to site.blockZ)
   }
 
