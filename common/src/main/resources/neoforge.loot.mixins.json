@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "terrasect.mixin.loot",
+  "compatibilityLevel": "${mixin_compat_level}",
+  "mixins": [
+    "NeoForgeLootTableMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  }
+}
