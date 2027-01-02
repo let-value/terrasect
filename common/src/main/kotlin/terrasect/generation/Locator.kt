@@ -188,7 +188,7 @@ class Locator(val seed: Long, val root: Region) {
     }
 
     val region = node.region
-    val strategy = region.strategy
+    val strategy = region.strategy?.takeIf { region.hasChildren }
     val ownTarget = strategy?.targets?.firstOrNull()
     if (strategy != null && ownTarget != null) {
       step.enter(region)
@@ -262,6 +262,7 @@ class Locator(val seed: Long, val root: Region) {
     fun visit(region: Region, parent: Node?) {
       val node = Node(region, parent)
       map.getOrPut(region.name) { mutableListOf() }.add(node)
+      if (!region.hasChildren) return
       for (child in region.strategy?.targets.orEmpty()) {
         visit(child, node)
       }
