@@ -4,15 +4,19 @@ package terrasect.gametest
 import kotlin.math.ceil
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
+import net.minecraft.core.BlockPos
+import net.minecraft.core.HolderSet
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement
 import org.apache.commons.lang3.function.FailableConsumer
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
 import terrasect.generation.DimensionContext
 import terrasect.generation.ForcedSite
+import terrasect.handler.StructureHandler
 import terrasect.lookup.ForcedStructureStart
 
 private const val OFF = "forced_anchor_audit_off"
@@ -39,10 +43,8 @@ internal fun runForcedAnchorAudit(
   try {
     for ((id, anchor) in listOf(OFF to false, ON to true)) {
       PresetRegistry.presets[id] = preset(anchor).apply {
-        region(target).structures {
-          blockNames(VILLAGE)
-          force(VILLAGE)
-        }
+        region(checkNotNull(getRoot(DIMENSION))).structures { blockNames(VILLAGE) }
+        region(target).structures { force(VILLAGE) }
       }
     }
     lateinit var control: AnchorControl
@@ -90,10 +92,62 @@ private fun planAt(ctx: DimensionContext, x: Int, z: Int): ForcedStructureStart 
   return sites.single()
 }
 
-private fun validStart(server: MinecraftServer, plan: ForcedStructureStart, position: ChunkPos): Boolean {
-  val chunk = server.overworld().getChunk(position.x, position.z, ChunkStatus.STRUCTURE_STARTS, true)!!
-  val start = chunk.getStartForStructure(plan.entry.holder.value())
-  return start?.isValid == true && start.chunkPos == position
+private fun validStart(
+  server: MinecraftServer,
+  plan: ForcedStructureStart,
+  position: ChunkPos,
+  locate: Boolean = false,
+): Boolean {
+  val level = server.overworld()
+  val chunk = level.getChunk(position.x, position.z, ChunkStatus.STRUCTURE_STARTS, true)!!
+  val holder = plan.entry.holder
+  val start = chunk.getStartForStructure(holder.value())
+  if (start?.isValid != true || start.chunkPos != position) return false
+  if (locate) {
+    val state = level.chunkSource.generatorState
+    val placements = state.getPlacementsForStructure(holder)
+    val spread = placements.filterIsInstance<RandomSpreadStructurePlacement>()
+    check(spread.isNotEmpty() && spread.size == placements.size) {
+      "inconclusive: random spread fixture required"
+    }
+    val potential = spread.map {
+      it.getPotentialStructureChunk(state.levelSeed, position.x, position.z)
+    }
+    check(position !in potential) { "inconclusive: forced site overlaps ordinary grid" }
+    check(StructureHandler.resolveLocateSet(setOf(holder), level, position.x, position.z) == null) {
+      "inconclusive: ordinary selection must filter the forced holder at its site"
+    }
+    check(
+      potential.all { StructureHandler.resolveLocateSet(setOf(holder), level, it.x, it.z) == null }
+    ) {
+      "inconclusive: ordinary selection must filter every grid potential"
+    }
+    val generator = level.chunkSource.generator
+    val structures = HolderSet.direct(listOf(holder))
+    val origin = BlockPos(plan.site.blockX, 64, plan.site.blockZ)
+    val references = start.references
+    val found = generator.findNearestMapStructure(level, structures, origin, 0, false)
+    check(
+      found != null &&
+        found.second == holder &&
+        spread.any { it.getLocatePos(position) == found.first }
+    ) {
+      "vanilla locate missed an off-grid forced start in the same placement cell"
+    }
+    val skipKnown = generator.findNearestMapStructure(level, structures, origin, 0, true)
+    log.info(
+      "forced locate: site={} ordinary={} found={} skipKnown={} refs={} -> {}",
+      position,
+      potential,
+      found,
+      skipKnown,
+      references,
+      start.references,
+    )
+    check(skipKnown == null) { "reference-counting locate must retain ordinary behavior" }
+    check(start.references == references) { "forced locate must not add structure references" }
+  }
+  return true
 }
 
 private fun baseline(server: MinecraftServer, target: String): AnchorControl {
@@ -151,7 +205,7 @@ private fun anchored(server: MinecraftServer, target: String, control: AnchorCon
   val forced = checkNotNull(ctx.forcedStructures)
   val decision = forced.query(ctx.traverser, ctx.cache, expected.x, expected.z)
   val rawDecision = forced.query(ctx.traverser, ctx.cache, raw.x, raw.z)
-  val valid = validStart(server, plan, expected)
+  val valid = validStart(server, plan, expected, locate = true)
   val start = decision.starts.any { sameSite(it, plan) }
   log.info(
     "forced anchor observed: plannerSite=({}, {}) radius={} expectedStarts={} expectedBanned={} " +

@@ -1,9 +1,13 @@
 package terrasect.handler
 
+import com.mojang.datafixers.util.Pair
+import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.RegistryAccess
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.ResourceKey
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.LevelReader
 import net.minecraft.world.level.StructureManager
@@ -12,6 +16,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState
 import net.minecraft.world.level.levelgen.structure.Structure
 import net.minecraft.world.level.levelgen.structure.StructureSet
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager
 import terrasect.compat.ResourceKeyCompat
 import terrasect.definition.StructureConstraints
@@ -175,6 +180,49 @@ object StructureHandler {
     instr.count(TerrasectMetricEvent.STRUCTURE_APPLIED)
     val filtered = lookup.filterStructuresForLocate(structures, constraints) ?: return structures
     return filtered.ifEmpty { null }
+  }
+
+  @JvmStatic
+  fun findForcedInSpreadCell(
+    structures: Set<Holder<Structure>>,
+    levelReader: LevelReader,
+    placement: RandomSpreadStructurePlacement,
+    chunkPos: ChunkPos,
+  ): Pair<BlockPos, Holder<Structure>>? {
+    if (levelReader !is ServerLevel) return null
+    val ctx =
+      DimensionContext.get(ResourceKeyCompat.getKeyId(levelReader.dimension())) ?: return null
+    val forced = ctx.forcedStructures ?: return null
+    val spacing = placement.spacing()
+    val minX = Math.floorDiv(chunkPos.x, spacing) * spacing
+    val minZ = Math.floorDiv(chunkPos.z, spacing) * spacing
+    val starts =
+      forced.candidates(
+        ctx.traverser,
+        ctx.cache,
+        structures,
+        minX until minX + spacing,
+        minZ until minZ + spacing,
+      )
+    for (candidate in starts) {
+      val site = candidate.site
+      // spotless:off
+      //? if >=1.21.1 {
+      val chunk = levelReader.getChunk(
+        site.chunkX, site.chunkZ, net.minecraft.world.level.chunk.status.ChunkStatus.STRUCTURE_STARTS,
+      )
+      //?} else {
+      /*val chunk = levelReader.getChunk(
+        site.chunkX, site.chunkZ, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS,
+      )
+      *///?}
+      // spotless:on
+      val start = chunk.getStartForStructure(candidate.entry.holder.value())
+      if (start?.isValid == true && start.chunkPos == ChunkPos(site.chunkX, site.chunkZ)) {
+        return Pair.of(placement.getLocatePos(start.chunkPos), candidate.entry.holder)
+      }
+    }
+    return null
   }
 
   private fun constraintsAt(

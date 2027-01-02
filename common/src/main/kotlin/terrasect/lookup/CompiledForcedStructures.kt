@@ -75,6 +75,38 @@ private constructor(
     return ForcedChunkDecision(step.region, banned, starts ?: emptyList())
   }
 
+  fun candidates(
+    traverser: Traverser,
+    cache: RegionsCache?,
+    requested: Set<Holder<Structure>>,
+    chunkXs: IntRange,
+    chunkZs: IntRange,
+  ): Sequence<ForcedStructureStart> = sequence {
+    if (requested.isEmpty() || chunkXs.isEmpty() || chunkZs.isEmpty()) return@sequence
+    val matching = specs.filterValues { spec -> spec.entries.any { it.holder in requested } }
+    if (matching.isEmpty()) return@sequence
+    val rootSpec = matching[traverser.root]
+    if (matching.size == 1 && rootSpec != null) {
+      val step = traverser.iterate((chunkXs.first shl 4) + 8, (chunkZs.first shl 4) + 8, cache)
+      val sites =
+        planFor(rootSpec, step)
+          .sites
+          .filter {
+            it.chunkX in chunkXs &&
+              it.chunkZ in chunkZs &&
+              rootSpec.entries[it.index].holder in requested
+          }
+          .sortedWith(compareBy<ForcedSite> { it.chunkX }.thenBy { it.chunkZ })
+      for (site in sites) yield(ForcedStructureStart(rootSpec.entries[site.index], site))
+      return@sequence
+    }
+    for (cx in chunkXs) for (cz in chunkZs) {
+      yieldAll(
+        query(traverser, cache, cx, cz).starts.asSequence().filter { it.entry.holder in requested }
+      )
+    }
+  }
+
   // Lists every forced site of every region instance containing the given block position, for
   // debugging and tests; the chunk-generation hot path uses query instead.
   fun sitesAt(
