@@ -47,7 +47,7 @@ class SurroundStrategy(
 
   override fun traverse(step: TraversalStep): TraversalStep {
     val origin = getCachedOrigin(step.id, step.sdf, step.cache, step.centerX, step.centerZ)
-    val parent = step.sdf.bake()
+    val parent = step.sdf.borrowPrefix()
     val isCenter =
       surroundDistance(
         step.qx,
