@@ -115,7 +115,9 @@ object CommandHandler {
 
     val ambiguity = if (result.ambiguous) " (ambiguous)" else ""
     val lines = mutableListOf<String>()
-    val children = if (selector != null) result.region.strategy?.targets.orEmpty() else emptyList()
+    val children =
+      if (selector != null && result.region.hasChildren) result.region.strategy?.targets.orEmpty()
+      else emptyList()
     lines += chainOf(result) + ambiguity + if (children.isNotEmpty()) " :" else ""
 
     val anchor = result.chain.last()
@@ -182,6 +184,8 @@ object CommandHandler {
   private fun chainOf(result: LocatorResult): String {
     return result.chain
       .ifEmpty { listOf(Qualifier(result.region.name, "")) }
-      .joinToString(" > ") { "#${it.address}.${it.name}" }
+      .joinToString(" > ") {
+        if (it.address.isEmpty()) ".${it.name}" else "#${it.address}.${it.name}"
+      }
   }
 }

@@ -131,6 +131,9 @@ open class RegionBuilder(val id: Byte, val registry: RegionRegistry, var name: S
       it.decorations += this.decorations
       it.archetype = this.archetype
       it.inheritParent(this)
+      if (this.noiseLazyBuilder.isInitialized()) {
+        it.noiseBuilder.copyBlendWidthFrom(this.noiseBuilder)
+      }
       if (this.structuresLazyBuilder.isInitialized()) {
         it.structuresBuilder.copyForced(this.structuresBuilder)
       }

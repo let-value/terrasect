@@ -2,6 +2,10 @@ package terrasect.definition
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import terrasect.generation.Address
+import terrasect.generation.Locator
+import terrasect.generation.Traverser
+import terrasect.lookup.CompiledNoiseRegistry
 import terrasect.strategies.HexStrategy
 import terrasect.strategies.VoronoiStrategy
 
@@ -183,6 +187,117 @@ class RegionDefinitionTest {
         assertTrue(child.structures!!.forced.isEmpty())
       },
     )
+  }
+
+  @Test
+  fun `parented hex ring shares the declared child identity and inherited constraints`() {
+    registry.region("root").strategy(Strategy.hex("ring").tiling()).structures {
+      blockNames("minecraft:stronghold")
+    }
+    registry.region("core").parent("root").radius(128).apply {
+      noise {
+        densityFunction("continents") { it.add(0.125) }
+        blendWidth(12f)
+      }
+      structures { forceRadius("minecraft:village_plains", 32) }
+    }
+    registry.region("ring").parent("root").radius(80).apply {
+      noise {
+        densityFunction("continents") { it.add(0.5) }
+        blendWidth(24f)
+      }
+      structures { forceRadius("minecraft:desert_pyramid", 32) }
+    }
+    val root = registry.buildTree("root")
+    val declared = root.children.associateBy { it.name }
+    val traverser = Traverser(1234, root)
+    val coreStep = traverser.traverse(8, 8)
+    assertTrue(coreStep.distance < 0f, "fixture needs an interior core hit")
+    val core = coreStep.region
+    assertSame(declared.getValue("core"), core)
+    assertEquals("minecraft:village_plains", core.structures?.forced?.single()?.name)
+    val gapStep = traverser.traverse(88, 8)
+    assertTrue(gapStep.distance < 0f, "fixture needs an interior gap hit")
+    val ring = gapStep.region
+    val address = Address.serialize(gapStep.id)
+    assertEquals("ring", ring.name)
+    assertFalse(ring.hasChildren)
+    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents")!!
+    assertEquals(12f, binding.get(core)?.blendWidth)
+    assertEquals("minecraft:desert_pyramid", ring.structures?.forced?.single()?.name)
+    val locator = Locator(1234, root)
+    assertAll(
+      { assertSame(declared.getValue("ring"), ring) },
+      { assertEquals(24f, binding.get(ring)?.blendWidth) },
+      { assertEquals(false, ring.structures?.selection?.evaluate("minecraft:stronghold", null)) },
+      { assertSame(ring, locator.locate(address)?.region) },
+      {
+        val located = checkNotNull(locator.query(".ring", Address.deserialize(address)))
+        assertSame(ring, located.region)
+        assertEquals(address, located.chain.last().address)
+        assertEquals(listOf("root", "ring"), located.chain.map { it.name })
+      },
+      { assertEquals(address, locator.query("#$address.ring")?.chain?.last()?.address) },
+      { assertNull(locator.query(".core > .ring")) },
+    )
+  }
+
+  @Test
+  fun `parented surround and sea share declared child identity and inherited constraints`() {
+    assertAll(
+      { checkNamedSide(Strategy.surround("side")) },
+      { checkNamedSide(Strategy.archipelago("side")) },
+    )
+  }
+
+  private fun checkNamedSide(strategy: StrategySettings) {
+    val registry = RegionRegistry()
+    registry.region("root").strategy(strategy).structures { blockNames("minecraft:stronghold") }
+    registry.region("core").parent("root").radius(128)
+    registry.region("side").parent("root").radius(80).structures {
+      forceRadius("minecraft:desert_pyramid", 32)
+    }
+    val root = registry.buildTree("root")
+    val declared = root.children.single { it.name == "side" }
+    val actual = root.strategy!!.targets.single { it.name == "side" }
+    assertAll(
+      { assertSame(declared, actual) },
+      { assertEquals("minecraft:desert_pyramid", actual.structures?.forced?.single()?.name) },
+      { assertEquals(false, actual.structures?.selection?.evaluate("minecraft:stronghold", null)) },
+    )
+  }
+
+  @Test
+  fun `floating hex ring retains its own rules and remains reachable`() {
+    registry.region("root").strategy(Strategy.hex("ring").tiling()).structures {
+      blockNames("minecraft:stronghold")
+    }
+    registry.region("core").parent("root").radius(128).noise {
+      densityFunction("continents") { it.add(0.125) }
+      blendWidth(12f)
+    }
+    registry
+      .region("ring")
+      .radius(80)
+      .noise {
+        densityFunction("continents") { it.add(0.5) }
+        blendWidth(24f)
+      }
+      .structures {
+        blockNames("minecraft:mansion")
+        forceRadius("minecraft:desert_pyramid", 32)
+      }
+    val root = registry.buildTree("root")
+    val target = root.strategy!!.targets.single { it.name == "ring" }
+    val gap = Traverser(1234, root).traverse(88, 8)
+    assertTrue(gap.distance < 0f, "fixture requires an interior gap hit")
+    assertSame(target, gap.region)
+    assertEquals("minecraft:desert_pyramid", target.structures?.forced?.single()?.name)
+    assertEquals(false, target.structures?.selection?.evaluate("minecraft:mansion", null))
+    assertEquals(true, target.structures?.selection?.evaluate("minecraft:stronghold", null))
+    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents")!!
+    assertEquals(12f, binding.get(root.children.single { it.name == "core" })?.blendWidth)
+    assertEquals(24f, binding.get(target)?.blendWidth)
   }
 
   @Test

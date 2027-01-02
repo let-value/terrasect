@@ -258,6 +258,23 @@ class LocatorTest {
   }
 
   @Test
+  fun `childless explicit hex root retains the empty canonical arrival address`() {
+    val registry = RegionRegistry()
+    registry.region("root").strategy(Strategy.hex())
+    val root = registry.buildTree("root")
+    val step = Traverser(SEED, root).traverse(8, 8)
+    assertSame(root, step.region)
+    val address = Address.serialize(step.id)
+    assertEquals("", address)
+    val locator = Locator(SEED, root)
+    val result = checkNotNull(locator.query(".root", step.id))
+    assertSame(root, result.region)
+    assertEquals(listOf(Qualifier("root", address)), result.chain)
+    assertSame(root, locator.locate(address)?.region)
+    assertNull(locator.query(".root > .root_center"))
+  }
+
+  @Test
   fun `should return null for unknown strategy id`() {
     val root = registry.buildTree("hex")
     val traverser = Traverser(SEED, root)

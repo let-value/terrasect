@@ -2,6 +2,16 @@ package terrasect.gametest
 
 import java.nio.file.Path
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.storage.loot.LootParams
+import net.minecraft.world.level.storage.loot.LootPool
+import net.minecraft.world.level.storage.loot.LootTable
+import net.minecraft.world.level.storage.loot.entries.LootItem
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams
+import net.minecraft.world.level.storage.loot.providers.number.ConstantValue
+import net.minecraft.world.phys.Vec3
 import org.slf4j.LoggerFactory
 import terrasect.compat.ResourceKeyCompat
 import terrasect.config.TerrasectConfigManager
@@ -48,7 +58,10 @@ object ServerSmokeGuard {
             force(FORCED_ID)
           }
           .mobs { blockNames("minecraft:zombie") }
-          .loot { blockTags("c:foods") }
+          .loot {
+            blockTags("c:foods")
+            blockNames("minecraft:beef")
+          }
           .biomes { allowNames("minecraft:desert") }
       }
   }
@@ -84,6 +97,7 @@ object ServerSmokeGuard {
     assertCommand(level)
     assertForcedStart(level, context)
     assertBiomeConstraint(level, context)
+    assertLootConstraint(level, context)
     log.info("server smoke: OK — all constraints active on {} status={}", dimensionId, status)
   }
 
@@ -125,6 +139,46 @@ object ServerSmokeGuard {
       "biome constraint admitted only desert but sampled $sampled"
     }
     log.info("server smoke: biome constraint confirmed — sampled={}", sampled)
+  }
+
+  private fun assertLootConstraint(level: ServerLevel, context: DimensionContext) {
+    val lookup = checkNotNull(context.lootLookup)
+    val region = context.traverser.traverse(8, 8, context.cache).region
+    check(!lookup.allowDrop(region, Items.BEEF) && lookup.allowDrop(region, Items.STONE))
+    val table =
+      LootTable.lootTable()
+        .setParamSet(LootContextParamSets.CHEST)
+        .withPool(
+          LootPool.lootPool()
+            .setRolls(ConstantValue.exactly(1f))
+            .add(LootItem.lootTableItem(Items.BEEF))
+        )
+        .withPool(
+          LootPool.lootPool()
+            .setRolls(ConstantValue.exactly(1f))
+            .add(LootItem.lootTableItem(Items.STONE))
+        )
+        .build()
+    val params =
+      LootParams.Builder(level)
+        .withParameter(LootContextParams.ORIGIN, Vec3(8.0, 60.0, 8.0))
+        .create(LootContextParamSets.CHEST)
+    val raw = mutableListOf<ItemStack>()
+    table.getRandomItemsRaw(params) { raw.add(it) }
+    check(
+      raw.size == 2 &&
+        raw.associate { it.item to it.count } == mapOf(Items.BEEF to 1, Items.STONE to 1)
+    ) {
+      "server smoke: raw loot must retain both items"
+    }
+    val emitted = mutableListOf<ItemStack>()
+    table.getRandomItems(params, 1L) { emitted.add(it) }
+    check(
+      emitted.any { it.item == Items.STONE } && emitted.all { lookup.allowDrop(region, it.item) }
+    ) {
+      "server smoke: public loot must suppress beef and retain allowed stone"
+    }
+    log.info("server smoke: raw and public loot constraints confirmed")
   }
 
   private fun assertCommand(level: ServerLevel) {
