@@ -514,6 +514,7 @@ object DimensionContextIsolationGameTest : FabricClientGameTest {
   private fun assertClimateParity(baseline: BiomeProbe, constrained: BiomeProbe) {
     assertEquals(baseline.seed, constrained.seed)
     assertEquals(baseline.expected, constrained.expected)
+    assertEquals(baseline.samples.map { it.rawClimate }, constrained.samples.map { it.rawClimate })
     val witnesses = baseline.samples.indices.filter { index ->
       val row = baseline.samples[index]
       row.stored == row.uncached && row.stored != baseline.expected

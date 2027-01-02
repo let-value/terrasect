@@ -4,11 +4,14 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState
 import net.minecraft.server.MinecraftServer
+import net.minecraft.world.level.biome.Climate
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource
 import org.apache.commons.lang3.function.FailableConsumer
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.slf4j.LoggerFactory
 import terrasect.definition.PresetRegistry
 import terrasect.definition.RegionRegistry
+import terrasect.extender.MultiNoiseBiomeSourceExtender
 
 private val log = LoggerFactory.getLogger("BiomesOPlentyCompatGameTest")
 
@@ -62,24 +65,9 @@ object BiomesOPlentyCompatGameTest : FabricClientGameTest {
       var sampled = 0
       game.server.runOnServer(
         FailableConsumer<MinecraftServer, Exception> { server ->
-          val level = server.overworld()
-          val biomeSource = level.chunkSource.generator.biomeSource
-          val sampler = level.chunkSource.randomState().sampler()
-          // Quart-position grid (1 sample per 64 blocks) out to +/-2048 blocks: cheap noise-only
-          // sampling, no chunk generation, wide enough that TerraBlender's region weighting
-          // should place at least one Biomes O' Plenty region within range.
-          outer@ for (qx in -512..512 step 16) {
-            for (qz in -512..512 step 16) {
-              sampled++
-              val holder = biomeSource.getNoiseBiome(qx, 0, qz, sampler)
-              val id = holder.unwrapKey().map { it.identifier() }.orElse(null)
-              if (id?.namespace == "biomesoplenty") {
-                found = id.toString()
-                break@outer
-              }
-            }
-          }
-          log.info("bop compat: sampled={} biomesoplenty biome found={}", sampled, found ?: "none")
+          val result = sampleBiomes(server)
+          found = result.first
+          sampled = result.second
         }
       )
 
@@ -95,5 +83,65 @@ object BiomesOPlentyCompatGameTest : FabricClientGameTest {
       PresetRegistry.forcePresetId = originalPresetId
       PresetRegistry.presets.remove(COMPAT_PRESET)
     }
+  }
+
+  private fun sampleBiomes(server: MinecraftServer): Pair<String?, Int> {
+    val level = server.overworld()
+    val source = level.chunkSource.generator.biomeSource as MultiNoiseBiomeSource
+    val extender = source as MultiNoiseBiomeSourceExtender
+    val context = checkNotNull(extender.`terrasect$getDimensionContext`())
+    check(context.biomeLookup == null && context.noiseRegistry == null)
+    val parameters = extender.`terrasect$getParameters`().map({ it }, { it.value().parameters() })
+    val positional =
+      parameters.javaClass.getMethod(
+        "findValuePositional",
+        Climate.TargetPoint::class.java,
+        Int::class.javaPrimitiveType,
+        Int::class.javaPrimitiveType,
+        Int::class.javaPrimitiveType,
+      )
+    val sampler = level.chunkSource.randomState().sampler()
+    var found: String? = null
+    var sampled = 0
+    var witnessed = false
+    val points = (-512..512 step 16).flatMap { x -> (-512..512 step 16).map { z -> x to z } }
+    for ((qx, qz) in points) {
+      sampled++
+      val raw = if (witnessed) null else sampler.sample(qx, 0, qz)
+      val holder = source.getNoiseBiome(qx, 0, qz, sampler)
+      val id = holder.unwrapKey().orElseThrow().identifier()
+      if (id.namespace == "biomesoplenty") found = id.toString()
+      if (raw != null) {
+        val target =
+          Climate.TargetPoint(
+            raw.temperature().coerceIn(-200, 400),
+            raw.humidity().coerceIn(0, 800),
+            raw.continentalness(),
+            raw.erosion(),
+            raw.depth(),
+            raw.weirdness(),
+          )
+        val rawBiome = positional.invoke(parameters, raw, qx, 0, qz)
+        val expected = positional.invoke(parameters, target, qx, 0, qz)
+        if (rawBiome != expected && positional.invoke(parameters, raw, qx, 0, qz) == rawBiome) {
+          val actual = source.getNoiseBiome(qx, 0, qz, sampler)
+          log.info(
+            "bop positional witness ({},{}): raw={} expected={} actual={}",
+            qx,
+            qz,
+            rawBiome,
+            expected,
+            actual,
+          )
+          check(raw == sampler.sample(qx, 0, qz)) { "raw climate sampler changed" }
+          check(actual == expected) { "positional biome did not use the clamped climate" }
+          witnessed = true
+        }
+      }
+      if (found != null && witnessed) break
+    }
+    check(witnessed) { "inconclusive: no native TerraBlender biome differs under the clamp" }
+    log.info("bop compat: sampled={} biomesoplenty biome found={}", sampled, found ?: "none")
+    return found to sampled
   }
 }
