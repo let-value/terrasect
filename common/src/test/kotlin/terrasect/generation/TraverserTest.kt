@@ -2,9 +2,9 @@ package terrasect.generation
 
 import java.awt.Color
 import java.awt.image.BufferedImage
-import kotlin.math.abs
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.cache.RegionsCache
 import terrasect.definition.Region
@@ -38,6 +38,7 @@ class TraverserTest {
     }
   }
 
+  @Tag("gallery")
   @Test
   fun `should iterate`() {
     val root = registry.buildTree("hex")
@@ -136,50 +137,6 @@ class TraverserTest {
 
       parentDistances = currentDistances
     }
-  }
-
-  @Test
-  fun `should match resolved region budgets across unique palettes by depth`() {
-    val root = registry.buildTree("hex")
-    val cache = RegionsCache()
-    val traverser = Traverser(SEED, root)
-    val maxResolvedDepth = (maxStrategyDepth(root) - 1).coerceAtLeast(0)
-
-    val palette = LinkedHashMap<String, Pair<String, Double>>()
-
-    for (x in 0 until WIDTH) {
-      for (z in 0 until HEIGHT) {
-        for (depth in 1..maxResolvedDepth) {
-          val step = traverser.iterate(x - DX, z - DZ, cache)
-          traverseToDepth(step, depth)
-
-          val key = Address.serialize(step.id)
-          if (palette.containsKey(key)) {
-            continue
-          }
-
-          val bounds = estimateBounds(step.sdf, step.x, step.z)
-          val area = estimateArea(step.sdf, bounds).toDouble()
-          val budget = step.region.budget.toDouble()
-          val absError = abs(area - budget)
-
-          palette[key] = step.region.name to absError
-        }
-      }
-    }
-
-    for ((address, value) in palette) {
-      println("key=$address region=${value.first} absError=${value.second}")
-    }
-  }
-
-  @Test
-  fun `should traverse`() {
-    val root = registry.buildTree("hex")
-    val traverse = Traverser(SEED, root)
-
-    val step = traverse.traverse(0, 0)
-    renderSnapshot("traverse.png", step.sdf)
   }
 
   private fun renderSnapshot(name: String, sdf: Sdf2) {

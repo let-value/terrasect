@@ -53,16 +53,6 @@ fun drawSdf(
   }
 }
 
-fun drawDistance(image: BufferedImage, sdf: Sdf2, maxDistance: Float = Float.MAX_VALUE) {
-  val safeMax = if (maxDistance <= 0f) 1f else maxDistance
-  for (z in 0 until image.height) {
-    for (x in 0 until image.width) {
-      val distance = sdf(x, z)
-      image.setRGB(x, z, colorForSignedDistance(distance, safeMax))
-    }
-  }
-}
-
 fun colorForSignedDistance(distance: Float, maxDistance: Float): Int {
   val normalizedDistance = (abs(distance) / maxDistance * 255f).coerceIn(0f, 255f).toInt()
 

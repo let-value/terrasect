@@ -148,7 +148,7 @@ Signed Distance Fields compute the distance of a world coordinate from a region 
 ## 5. Key Invariants
 
 1. **Allocation-free hot path.** `ChunkContext`, `Traverser`, `Locator`, `RegionsCache`, and the `lookup/Compiled*` tables are designed to avoid per-call allocations.
-2. **Deterministic generation.** All strategies are deterministic given the same seed. Tests use a canonical seed (`42424242L`). Snapshot tests verify strategy output.
+2. **Deterministic generation.** All strategies are deterministic given the same seed. Tests use a canonical seed (`42424242L`). Behavior assertions verify strategy output; PNG galleries support visual review.
 3. **Mixins stay in `common/`.** All mixin implementations are loader-agnostic and live in `common/`. Loader modules do not contain mixin code.
 4. **Preset + region tree is immutable at runtime.** `Region` objects are constructed once on world load and treated as value objects. The `RegionsCache` keys are derived from the immutable address path, not from mutable state.
 5. **No shared kernel across `lookup/Compiled*`.** `CompiledMobLookup`, `CompiledLootLookup`, and `CompiledStructureLookup` are structurally similar but stay independent per-domain implementations — see the standing architecture decisions in `AGENTS.md`/`CLAUDE.md`.
@@ -162,6 +162,8 @@ Signed Distance Fields compute the distance of a world coordinate from a region 
 All unit and snapshot tests are in `common/src/test/kotlin/`. Run with `./gradlew :common:26.2.x:test`. Snapshot tests use `de.skuzzle.test:snapshot-tests-junit5`.
 
 To update snapshots: `./gradlew :common:26.2.x:test -PupdateSnapshots`
+
+Add `-Pgallery` to include render-only strategy and traversal diagnostics. These PNGs support visual review, not snapshot assertions.
 
 Coverage areas: SDF geometry (`sdf/`), strategies (`strategies/`), generation pipeline (`generation/`), region/structure/selection definitions (`definition/`), config parsing (`config/`), handlers (`handler/`), compiled lookups (`lookup/`), instrumentation (`instrumentation/`), noise transform helpers (`helpers/`), and the snapshot framework itself (`testing/`).
 

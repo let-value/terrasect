@@ -89,6 +89,7 @@ Swap `26.2.x` for any other version project in the support matrix above (e.g. `:
 ```bash
 ./gradlew :common:26.2.x:test                    # unit + snapshot tests
 ./gradlew :common:26.2.x:test -PupdateSnapshots  # regenerate snapshot references
+./gradlew :common:26.2.x:test -Pgallery         # include visual diagnostics
 ./gradlew :e2e:26.2.x:runClientGameTest          # client gametests for a given version
 ```
 

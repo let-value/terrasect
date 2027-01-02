@@ -90,7 +90,6 @@
     <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, nanos: Long, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, )</ID>
     <ID>LongParameterList:Instr.kt$ScopedInstr$( event: MetricEvent, nanos: Long, key0: String, crossinline value0: () -&gt; String, key1: String, crossinline value1: () -&gt; String, key2: String, crossinline value2: () -&gt; String, )</ID>
     <ID>LongParameterList:Instr.kt$ThreeTagMetricId$( private val scope: InstrScope, private val event: MetricEvent, private val key0: String, private val value0: () -&gt; String, private val key1: String, private val value1: () -&gt; String, private val key2: String, private val value2: () -&gt; String, )</ID>
-    <ID>LongParameterList:McNoiseSnapshotHelpers.kt$( original: DoubleArray, transformed: DoubleArray, size: Int, blendWidth: Float, sdfAt: (x: Int, z: Int) -&gt; Float, worldSize: Int, )</ID>
     <ID>LongParameterList:OtherDimensionGameTest.kt$( context: ClientGameTestContext, game: TestSingleplayerContext, dimensionId: String, x: Int, y: Int, z: Int, )</ID>
     <ID>LongParameterList:Region.kt$Region$( val name: String, val budget: Long, val children: Set&lt;Region&gt;, val strategy: Strategy? = null, val decorations: List&lt;Decoration&gt; = emptyList(), val originAnchor: Boolean = false, val climate: ClimateConstraints? = null, val height: HeightConstraints? = null, val noise: NoiseConstraints? = null, val biomes: SelectionConstraints? = null, val structures: StructureConstraints? = null, val mobs: SelectionConstraints? = null, val loot: SelectionConstraints? = null, )</ID>
     <ID>LongParameterList:RegionDefinition.kt$RegionDefinition$( val registry: RegionRegistry, val name: String, val originAnchor: Boolean = false, var budget: Long, val strategy: StrategySettings, val decorations: List&lt;Decoration&gt; = emptyList(), var parent: String? = null, val children: MutableSet&lt;String&gt;? = null, val climate: ClimateConstraints? = null, val height: HeightConstraints? = null, val noise: NoiseConstraints? = null, val biomes: SelectionConstraints? = null, val structures: StructureConstraints? = null, val mobs: SelectionConstraints? = null, val loot: SelectionConstraints? = null, )</ID>
@@ -153,7 +152,6 @@
     <ID>MayBeConst:BiomeConstraintGameTest.kt$private val SCAN_RADIUS = 128</ID>
     <ID>MemberNameEqualsClassName:TomlTable.kt$Table$fun table(key: String): Table?</ID>
     <ID>NestedBlockDepth:ForcedStructureGameTest.kt$ForcedStructureGameTest$private fun runAssertions( server: MinecraftServer, presetId: String, expectDenseOutside: Boolean, ): ForcedSite</ID>
-    <ID>NestedBlockDepth:TraverserTest.kt$TraverserTest$@Test fun `should match resolved region budgets across unique palettes by depth`()</ID>
     <ID>NestedBlockDepth:polygon.kt$fun polygonize(sdf: Sdf2, bounds: SdfBounds): List&lt;Vec2&gt;</ID>
     <ID>NestedBlockDepth:sites.kt$fun getSites(seed: Long, sdf: Sdf2, bounds: SdfBounds, budgets: LongArray): List&lt;Site&gt;</ID>
     <ID>SpreadOperator:C2MECompatGameTest.kt$C2MECompatGameTest$(*futures.toTypedArray())</ID>

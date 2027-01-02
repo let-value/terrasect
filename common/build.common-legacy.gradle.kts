@@ -40,7 +40,7 @@ tasks {
 
   test {
     workingDir = commonDir
-    useJUnitPlatform()
+    useJUnitPlatform { if (!project.hasProperty("gallery")) excludeTags("gallery") }
     systemProperty("terrasect.minecraftVersion", mcVersion)
     outputs.dir(commonDir.resolve("build/test-snapshots/$mcVersion"))
     if (project.hasProperty("updateSnapshots")) {

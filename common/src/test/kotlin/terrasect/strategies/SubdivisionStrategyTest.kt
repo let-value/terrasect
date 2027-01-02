@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.sdf.*
 import terrasect.testing.writeSnapshotPng
@@ -18,6 +19,7 @@ class SubdivisionStrategyTest {
 
   private val budgets = longArrayOf(1000, 500, 300, 200, 100)
 
+  @Tag("gallery")
   @Test
   fun `should render subdivision cells in circle`() {
     val radius = 100f
@@ -29,6 +31,7 @@ class SubdivisionStrategyTest {
     writeSnapshotPng(SubdivisionStrategyTest::class.java, "circle-cells.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render subdivision distance in circle`() {
     val radius = 100f
@@ -39,6 +42,7 @@ class SubdivisionStrategyTest {
     writeSnapshotPng(SubdivisionStrategyTest::class.java, "circle-distance.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render subdivision cells in hex`() {
     val apothem = 100f
@@ -50,6 +54,7 @@ class SubdivisionStrategyTest {
     writeSnapshotPng(SubdivisionStrategyTest::class.java, "hex-cells.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render subdivision cells in banana`() {
     val parentSdf: Sdf2 = translate({ x, z -> bananaSdf(x, z) }, CX, CZ)

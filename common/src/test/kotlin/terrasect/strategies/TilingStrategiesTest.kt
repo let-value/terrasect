@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.definition.RegionRegistry
 import terrasect.definition.Strategy
@@ -78,6 +79,7 @@ class TilingStrategiesTest {
     assertEquals(setOf("meadow", "forest", "rocks"), seen)
   }
 
+  @Tag("gallery")
   @Test
   fun `should clip tiled voronoi inside hex parent`() {
     val root = nestedRegistry().buildTree("world")
