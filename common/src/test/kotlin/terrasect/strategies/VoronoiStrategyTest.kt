@@ -7,6 +7,7 @@ import kotlin.math.max
 import kotlin.math.roundToLong
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.sdf.*
 import terrasect.testing.writeSnapshotPng
@@ -19,6 +20,7 @@ private const val SEED = 1234
 
 class VoronoiStrategyTest {
 
+  @Tag("gallery")
   @Test
   fun `should render voronoi cells in circle`() {
     val radius = 100f
@@ -33,6 +35,7 @@ class VoronoiStrategyTest {
     writeSnapshotPng(VoronoiStrategyTest::class.java, "circle-cells.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render voronoi distance in circle`() {
     val radius = 100f
@@ -59,6 +62,7 @@ class VoronoiStrategyTest {
     writeSnapshotPng(VoronoiStrategyTest::class.java, "circle-distance.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render voronoi cells in hex`() {
     val apothem = 100f
@@ -73,6 +77,7 @@ class VoronoiStrategyTest {
     writeSnapshotPng(VoronoiStrategyTest::class.java, "hex-cells.png", image)
   }
 
+  @Tag("gallery")
   @Test
   fun `should render voronoi cells in banana`() {
     val sdf: Sdf2 = translate({ x, z -> bananaSdf(x, z) }, CX, CZ)

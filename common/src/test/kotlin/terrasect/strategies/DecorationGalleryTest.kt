@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage
 import java.nio.ByteBuffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.definition.RegionRegistry
 import terrasect.definition.Strategy
@@ -59,6 +60,7 @@ class DecorationGalleryTest {
     writeSnapshotPng(DecorationGalleryTest::class.java, file, image)
   }
 
+  @Tag("gallery")
   @Test
   fun `gallery of decorations on tiled voronoi`() {
     render(voronoiRegistry(), "land", "base-voronoi.png")
@@ -74,6 +76,7 @@ class DecorationGalleryTest {
     render(voronoiRegistry(Decoration.rings(16f, 8f)), "land", "rings.png")
   }
 
+  @Tag("gallery")
   @Test
   fun `gallery of decorations on hex`() {
     render(hexRegistry(), "comb", "hex-base.png")
@@ -81,6 +84,7 @@ class DecorationGalleryTest {
     render(hexRegistry(Decoration.dither(3f, 5f)), "comb", "hex-dither.png")
   }
 
+  @Tag("gallery")
   @Test
   fun `gallery of strategy specific looks`() {
     val rounded = RegionRegistry()
@@ -98,6 +102,7 @@ class DecorationGalleryTest {
     }
   }
 
+  @Tag("gallery")
   @Test
   fun `gallery of stacked decorations in nested regions`() {
     val registry = RegionRegistry()

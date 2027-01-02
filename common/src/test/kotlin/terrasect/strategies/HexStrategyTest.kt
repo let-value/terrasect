@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage
 import kotlin.math.abs
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import terrasect.definition.RegionRegistry
 import terrasect.definition.Strategy
@@ -17,6 +18,7 @@ class HexStrategyTest {
   val width = 200
   val height = 200
 
+  @Tag("gallery")
   @Test
   fun `should render cells`() {
     val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
