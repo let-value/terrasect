@@ -222,7 +222,7 @@ class RegionDefinitionTest {
     val address = Address.serialize(gapStep.id)
     assertEquals("ring", ring.name)
     assertFalse(ring.hasChildren)
-    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents", "continents")!!
+    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents")!!
     assertEquals(12f, binding.get(core)?.blendWidth)
     assertEquals("minecraft:desert_pyramid", ring.structures?.forced?.single()?.name)
     val locator = Locator(1234, root)
@@ -295,7 +295,7 @@ class RegionDefinitionTest {
     assertEquals("minecraft:desert_pyramid", target.structures?.forced?.single()?.name)
     assertEquals(false, target.structures?.selection?.evaluate("minecraft:mansion", null))
     assertEquals(true, target.structures?.selection?.evaluate("minecraft:stronghold", null))
-    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents", "continents")!!
+    val binding = CompiledNoiseRegistry.build(root)!!.bind("continents")!!
     assertEquals(12f, binding.get(root.children.single { it.name == "core" })?.blendWidth)
     assertEquals(24f, binding.get(target)?.blendWidth)
   }
