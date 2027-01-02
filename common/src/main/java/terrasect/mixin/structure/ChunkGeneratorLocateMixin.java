@@ -10,6 +10,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -49,8 +50,13 @@ public class ChunkGeneratorLocateMixin {
       StructurePlacement structurePlacement,
       ChunkPos chunkPos,
       Operation<Pair<BlockPos, Holder<Structure>>> original) {
-    return terrasect$filterLocate(
-        set, levelReader, structureManager, bl, structurePlacement, chunkPos, original);
+    var ordinary =
+        terrasect$filterLocate(
+            set, levelReader, structureManager, bl, structurePlacement, chunkPos, original);
+    // Preserve vanilla's reference-counting path when skipKnown is true.
+    if (ordinary != null || bl) return ordinary;
+    return StructureHandler.findForcedInSpreadCell(
+        set, levelReader, (RandomSpreadStructurePlacement) structurePlacement, chunkPos);
   }
 
   private static Pair<BlockPos, Holder<Structure>> terrasect$filterLocate(

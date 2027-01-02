@@ -2,6 +2,7 @@ package terrasect.lookup
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import terrasect.config.TerrasectToml
 import terrasect.definition.NoiseConstraints
 import terrasect.definition.Region
 import terrasect.definition.RegionRegistry
@@ -181,6 +182,69 @@ class NoiseTransformResolutionTest {
 
 class CompiledNoiseRegistryTest {
 
+  @Test
+  fun `explicit preset rules override archetype defaults across both maps`() {
+    val results =
+      listOf("noises", "density_functions").map { table ->
+        val root =
+          TerrasectToml.parsePreset(
+              """
+        schema = 1
+        [roots]
+        "minecraft:overworld" = "root"
+        [regions.root.archetype]
+        type = "ocean"
+        depth = 0.6
+        [regions.root.noise.$table]
+        continents = [{ op = "multiply", factor = 0.0 }, { op = "add", value = 0.2 }]
+        """
+                .trimIndent()
+            )
+            .buildTree("root")
+        val compiled = CompiledNoiseRegistry.build(root)!!
+        listOf("continents", "minecraft:overworld/continents", "erosion", "ridges").map { key ->
+          compiled.bind(key)!!.get(root)!!.transform.apply(0.75)
+        }
+      }
+    assertEquals(List(2) { listOf(0.2, 0.2, 0.2, 0.0) }, results)
+  }
+
+  @Test
+  fun `child rules replace inherited exact keys without losing source ties or distinct aliases`() {
+    val registry = RegionRegistry()
+    registry.region("parent").noise {
+      densityFunction("continents") { it.add(10.0) }
+      noise("erosion") { it.add(20.0) }
+      noise("ridges") { it.add(30.0) }
+      densityFunction("ridges") { it.add(40.0) }
+      densityFunction("minecraft:overworld/continents") { it.add(50.0) }
+    }
+    registry.region("child").parent("parent").noise {
+      noise("continents") { it.add(1.0) }
+      densityFunction("erosion") { it.add(2.0) }
+    }
+    registry.region("grandchild").parent("child")
+    val root = registry.buildTree("parent")
+    val child = root.children.single()
+    val grandchild = child.children.single()
+    val compiled = CompiledNoiseRegistry.build(root)!!
+    for (region in listOf(child, grandchild)) {
+      val keys = listOf("continents", "erosion", "ridges", "minecraft:overworld/continents")
+      val values = keys.map { compiled.bind(it)!!.get(region)!!.transform.apply(0.0) }
+      val rules = region.noise!!
+      assertAll(
+        { assertEquals(listOf(1.0, 2.0, 40.0, 50.0), values, region.name) },
+        { assertFalse(rules.densityFunctions.containsKey("continents"), region.name) },
+        { assertFalse(rules.noises.containsKey("erosion"), region.name) },
+        {
+          assertTrue(
+            rules.noises.containsKey("ridges") && rules.densityFunctions.containsKey("ridges")
+          )
+        },
+      )
+    }
+  }
+
   private fun noise(vararg entries: Pair<String, Double>) =
     NoiseConstraints.builder()
       .apply { entries.forEach { (k, v) -> densityFunction(k) { it.multiply(v) } } }
@@ -219,6 +283,17 @@ class CompiledNoiseRegistryTest {
     assertNotNull(registry.get(child1))
     assertNotNull(registry.get(child2))
     assertNull(registry.get(root))
+  }
+
+  @Test
+  fun `binding retains requested selector rather than resolved fallback`() {
+    val root = Region("root", 1000, emptySet(), noise = noise("erosion" to 2.0))
+    val registry = CompiledNoiseRegistry.build(root)!!
+    val binding = registry.bind("minecraft:overworld/erosion")!!
+    assertTrue(binding.includesSelector("minecraft:overworld/erosion"))
+    assertTrue(binding.includesSelector("overworld/erosion"))
+    assertTrue(binding.includesSelector("erosion"))
+    assertFalse(binding.includesSelector("continents"))
   }
 
   @Test

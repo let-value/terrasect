@@ -2,6 +2,11 @@ package terrasect.definition
 
 import terrasect.helpers.NoiseTransform
 
+internal fun noiseSelectorCandidates(key: String): Sequence<String> {
+  val path = key.substringAfter(':')
+  return sequenceOf(key, path, path.substringAfterLast('/')).distinct()
+}
+
 class NoiseConstraints(
   val noises: Map<String, NoiseTransform>,
   val densityFunctions: Map<String, NoiseTransform>,
@@ -15,12 +20,8 @@ class NoiseConstraints(
 
   fun hasAnyConstraints(): Boolean = noises.isNotEmpty() || densityFunctions.isNotEmpty()
 
-  fun resolveTransform(key: String): NoiseTransform? {
-    val path = key.substringAfter(':')
-    return sequenceOf(key, path, path.substringAfterLast('/')).distinct().firstNotNullOfOrNull {
-      densityFunctions[it] ?: noises[it]
-    }
-  }
+  fun resolveTransform(key: String): NoiseTransform? =
+    noiseSelectorCandidates(key).firstNotNullOfOrNull { densityFunctions[it] ?: noises[it] }
 
   class Builder {
     private val noises = mutableMapOf<String, NoiseTransform>()
@@ -58,11 +59,13 @@ class NoiseConstraints(
     }
 
     fun inheritParent(parent: Builder) = apply {
+      // Preserve local exact selectors without dropping ties within the inherited layer.
+      val localKeys = noises.keys + densityFunctions.keys
       for ((name, transform) in parent.noises) {
-        this.noises.putIfAbsent(name, transform)
+        if (name !in localKeys) this.noises[name] = transform
       }
       for ((name, transform) in parent.densityFunctions) {
-        this.densityFunctions.putIfAbsent(name, transform)
+        if (name !in localKeys) this.densityFunctions[name] = transform
       }
       if (!blendWidthExplicit) {
         this.blendWidth = parent.blendWidth

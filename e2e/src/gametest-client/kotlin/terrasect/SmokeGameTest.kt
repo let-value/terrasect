@@ -105,6 +105,8 @@ object SmokeGameTest : FabricClientGameTest {
               "loot" to (context?.lootLookup != null),
               "biome" to (context?.biomeLookup != null),
             )
+          checkClimateNoiseAppliedOnce(server)
+          checkRegisteredHolderIdentity(server)
           val dispatcher = server.commands.dispatcher
           commandRegistered = dispatcher.root.getChild("ts") != null
           if (commandRegistered) {
