@@ -59,11 +59,13 @@ class NoiseConstraints(
     }
 
     fun inheritParent(parent: Builder) = apply {
+      // Preserve local exact selectors without dropping ties within the inherited layer.
+      val localKeys = noises.keys + densityFunctions.keys
       for ((name, transform) in parent.noises) {
-        this.noises.putIfAbsent(name, transform)
+        if (name !in localKeys) this.noises[name] = transform
       }
       for ((name, transform) in parent.densityFunctions) {
-        this.densityFunctions.putIfAbsent(name, transform)
+        if (name !in localKeys) this.densityFunctions[name] = transform
       }
       if (!blendWidthExplicit) {
         this.blendWidth = parent.blendWidth

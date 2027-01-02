@@ -56,6 +56,59 @@ internal fun checkRegisteredHolderIdentity(server: MinecraftServer) {
   failures += rows.mapNotNull { runHolderRow(server, it, false) }
   checkMappedHolderEquality(equalA, equalB, unequalB)
   check(failures.isEmpty()) { "registered density holder identity mismatches: $failures" }
+  checkSharedCacheReuse(server, equalA, equalB)
+}
+
+private fun checkSharedCacheReuse(server: MinecraftServer, keyed: DensityFunction, inner: DensityFunction) {
+  val level = server.overworld()
+  val generator = level.chunkSource.generator as NoiseBasedChunkGenerator
+  val full = NoiseChunk::class.java.getDeclaredField("fullNoiseDensity").apply { isAccessible = true }
+  val registry = MappedRegistry<DensityFunction>(Registries.DENSITY_FUNCTION, Lifecycle.stable())
+  val outer = Registry.registerForHolder(registry, Identifier.fromNamespaceAndPath("probe_a", "equal"), inner)
+  registry.freeze()
+  val nested: DensityFunction = DensityFunctions.HolderHolder(outer)
+  val rows = listOf(
+    Triple("native", DensityFunctions.constant(0.25), false),
+    Triple("keyed-neutral", keyed, false),
+    Triple("keyed-bound", keyed, true),
+    Triple("keyed-nested", nested, true),
+  )
+  for ((name, input, constrained) in rows) {
+    val marker = DensityFunctions.cacheOnce(input)
+    val router = constantRouter(finalDensity = DensityFunctions.add(marker, marker))
+    val settings = syntheticSettings(generator.generatorSettings().value(), router)
+    val random = RandomState.create(settings, server.registryAccess().lookupOrThrow(Registries.NOISE), level.seed)
+    val add = random.router().finalDensity() as DensityFunctions.TwoArgumentSimpleFunction
+    check(add.argument1() === add.argument2())
+    val seededInput = (add.argument1() as DensityFunctions.MarkerOrMarked).wrapped()
+    check(holderKey(seededInput) == holderKey(input))
+    if (input === nested) {
+      check(holderKey((seededInput as DensityFunctions.HolderHolder).function().value()) == holderKey(inner))
+    }
+    val local = holderChunkContext(server, random, constrained)
+    val binding = local.dimensionContext?.noiseRegistry?.bind("probe_a:equal")
+    check((binding != null) == constrained)
+    if (binding != null) check(binding.get(local.dimensionContext!!.root)?.transform?.apply(0.25) == 0.375)
+    val chunk = detachedHolderChunk(server, random, settings, local)
+    val density = full.get(chunk) as DensityFunction
+    val width = settings.noiseSettings().cellWidth
+    val values = DoubleArray(width * width * settings.noiseSettings().cellHeight)
+    val expected = if (input === nested) 1.75 else if (constrained) 0.75 else 0.5
+    chunk.initializeForFirstCellX()
+    try {
+      chunk.advanceCellX(0)
+      chunk.selectCellYZ(0, 0)
+      val scalar = density.compute(chunk.forIndex(0))
+      density.fillArray(values, chunk)
+      holderLog.info(
+        "cache reuse row={} key={} scalar={} bulkRange={}..{} expected={}",
+        name, holderKey(seededInput), scalar, values.min(), values.max(), expected,
+      )
+      check(scalar == expected && values.isNotEmpty() && values.all { it == expected })
+    } finally {
+      chunk.stopInterpolation()
+    }
+  }
 }
 
 private fun registeredConstants(bValue: Double): Pair<DensityFunction, DensityFunction> {
@@ -86,10 +139,11 @@ private fun registeredConstants(bValue: Double): Pair<DensityFunction, DensityFu
 private fun constantRouter(
   temperature: DensityFunction = DensityFunctions.constant(0.0),
   vegetation: DensityFunction = DensityFunctions.constant(0.0),
+  finalDensity: DensityFunction = DensityFunctions.constant(0.0),
 ): NoiseRouter {
   val zero = DensityFunctions.constant(0.0)
   return NoiseRouter(zero, zero, zero, zero, temperature, vegetation, zero, zero,
-    zero, zero, zero, zero, zero, zero, zero)
+    zero, zero, zero, finalDensity, zero, zero, zero)
 }
 
 private fun syntheticSettings(base: NoiseGeneratorSettings, router: NoiseRouter): NoiseGeneratorSettings =
