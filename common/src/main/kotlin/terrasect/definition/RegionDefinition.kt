@@ -182,7 +182,7 @@ open class RegionBuilder(val id: Byte, val registry: RegionRegistry, var name: S
       parent = this.parent,
       children = if (this.childrenLazy.isInitialized()) this.children else null,
       climate = if (this.climateLazyBuilder.isInitialized()) climateBuilder.build() else null,
-      height = if (this.heightLazyBuilder.isInitialized()) heightBuilder.build() else null,
+      height = if (this.heightLazyBuilder.isInitialized()) heightBuilder.buildOrNull() else null,
       noise = if (this.noiseLazyBuilder.isInitialized()) noiseBuilder.build() else null,
       biomes = if (this.biomesLazyBuilder.isInitialized()) biomesBuilder.build() else null,
       structures =
