@@ -3,6 +3,7 @@ package terrasect.lookup
 import java.util.IdentityHashMap
 import terrasect.definition.NoiseConstraints
 import terrasect.definition.Region
+import terrasect.definition.noiseSelectorCandidates
 import terrasect.handler.NoiseLogger
 import terrasect.helpers.Bounds
 import terrasect.helpers.NoiseTransform
@@ -11,7 +12,12 @@ private val log = NoiseLogger.registry
 
 class ResolvedNoise(@JvmField val transform: NoiseTransform, @JvmField val blendWidth: Float)
 
-class NoiseBinding(private val table: IdentityHashMap<Region, ResolvedNoise>) {
+class NoiseBinding(
+  private val selector: String,
+  private val table: IdentityHashMap<Region, ResolvedNoise>,
+) {
+  internal fun includesSelector(key: String): Boolean = key in noiseSelectorCandidates(selector)
+
   fun get(region: Region): ResolvedNoise? = table[region]
 
   @JvmName("bounds")
@@ -47,7 +53,7 @@ private constructor(private val constraints: IdentityHashMap<Region, NoiseConstr
       val transform = noise.resolveTransform(key) ?: continue
       table[region] = ResolvedNoise(transform, noise.blendWidth)
     }
-    return if (table.isEmpty()) null else NoiseBinding(table)
+    return if (table.isEmpty()) null else NoiseBinding(key, table)
   }
 
   companion object {

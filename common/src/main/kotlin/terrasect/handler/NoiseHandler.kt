@@ -16,12 +16,26 @@ object NoiseHandler {
     wrapRouter(router, chunk)
 
   @JvmStatic
-  fun wrapClimateSamplerRouter(router: NoiseRouter, chunk: ChunkContext?): NoiseRouter =
-    wrapRouter(router, chunk)
-
-  @JvmStatic
   fun wrapDensity(function: DensityFunction, key: String?, chunk: ChunkContext?): DensityFunction {
     if (key == null || function is ChunkDensityFunction) return function
+    return wrapBlockDensity(function, key, chunk)
+  }
+
+  @JvmStatic
+  fun wrapClimateOutput(
+    function: DensityFunction,
+    key: String,
+    chunk: ChunkContext?,
+  ): DensityFunction {
+    if (function is ChunkDensityFunction && function.binding.includesSelector(key)) return function
+    return wrapBlockDensity(function, key, chunk)
+  }
+
+  private fun wrapBlockDensity(
+    function: DensityFunction,
+    key: String,
+    chunk: ChunkContext?,
+  ): DensityFunction {
     if (chunk == null) {
       instr.count(TerrasectMetricEvent.NOISE_CHUNK_MISSING, "noise_key") { key }
       return function
@@ -72,7 +86,8 @@ object NoiseHandler {
     key: String,
     chunk: ChunkContext,
     scale: Int = 1,
-  ): DensityFunction = wrap(function, key, chunk, scale)
+  ): DensityFunction =
+    if (function is ChunkDensityFunction) function else wrap(function, key, chunk, scale)
 
   private fun wrap(
     function: DensityFunction,
@@ -80,7 +95,6 @@ object NoiseHandler {
     chunk: ChunkContext,
     scale: Int,
   ): DensityFunction {
-    if (function is ChunkDensityFunction) return function
     val registry = chunk.dimensionContext?.noiseRegistry ?: return function
     val binding = registry.bind(key) ?: return function
     instr.count(TerrasectMetricEvent.NOISE_FUNCTION_WRAP, "noise_key") { key }
